@@ -55,6 +55,18 @@ if TYPE_CHECKING:
 ChatOutcome = ChatResponse | ApprovalRequiredResponse | ErrorResponse | CancelledResponse
 
 
+class _RetryLocal:
+    """Internal signal: an owner cloud-preferred attempt failed, answer locally."""
+
+
+_RETRY_LOCAL = _RetryLocal()
+# Requests wait for a free generation slot instead of being refused. Before,
+# a second request during a running generation (e.g. after "Stop waiting")
+# failed immediately with "unavailable", so every follow-up prompt failed.
+QUEUE_LIMIT = 8
+QUEUE_WAIT_SECONDS = 120.0
+
+
 def compose_prompt(request: ChatRequest, *, now: datetime | None = None) -> str:
     """Flatten the dated header and prior turns into the single text the sanitizer masks.
 
@@ -145,6 +157,8 @@ class ChatOrchestrator:
         self._completed = 0
         self._errors = 0
         self._cache_hits = 0
+        self._slots: asyncio.Semaphore | None = None
+        self._waiting = 0
 
     def __repr__(self) -> str:
         return "ChatOrchestrator(<redacted>)"
@@ -160,10 +174,99 @@ class ChatOrchestrator:
         a destination that cannot be used rather than one that looks unconfigured.
         """
         candidates = self._cloud_candidates
+        configured = self.dispatcher.cloud_providers()
+
+        def keyed(model_id: str) -> bool:
+            return self.dispatcher._target(model_id).key_available
+
+        # A destination is only usable with both a key and a chosen model.
+        # Previously the first keyed destination won even with no model picked,
+        # so every cloud request failed "unavailable" while a fully configured
+        # provider sat behind it. Owner-configured providers that are ready
+        # also outrank the synthetic mock destination, which otherwise
+        # answered every cloud request in mock/fallback mode.
+        ready_real = [
+            item
+            for item in candidates
+            if item in configured and keyed(item) and configured[item].runtime_model
+        ]
+        if ready_real:
+            return ready_real[0]
         for model_id in candidates:
-            if self.dispatcher._target(model_id).key_available:
+            if model_id not in configured and keyed(model_id):
+                return model_id
+        for model_id in candidates:
+            if keyed(model_id):
                 return model_id
         return candidates[0] if candidates else None
+
+    def ready_cloud_ids(self) -> tuple[str, ...]:
+        """Destinations with a key and (for real adapters) a chosen model, in preference order."""
+        configured = self.dispatcher.cloud_providers()
+        ready = []
+        for model_id in self._cloud_candidates:
+            if not self.dispatcher._target(model_id).key_available:
+                continue
+            provider = configured.get(model_id)
+            if provider is not None and provider.runtime_model is None:
+                continue
+            ready.append(model_id)
+        real = [item for item in ready if item in configured]
+        return tuple(real + [item for item in ready if item not in configured])
+
+    @property
+    def queued(self) -> int:
+        return self._waiting
+
+    def _slot(self) -> asyncio.Semaphore:
+        if self._slots is None:
+            self._slots = asyncio.Semaphore(self._max_active)
+        return self._slots
+
+    async def _acquire_slot(self) -> ErrorCode | None:
+        if self._closed or self._waiting >= QUEUE_LIMIT:
+            return ErrorCode.UNAVAILABLE
+        self._waiting += 1
+        try:
+            async with asyncio.timeout(QUEUE_WAIT_SECONDS):
+                await self._slot().acquire()
+        except TimeoutError:
+            return ErrorCode.TIMEOUT
+        finally:
+            self._waiting -= 1
+        if self._closed:
+            self._slot().release()
+            return ErrorCode.UNAVAILABLE
+        return None
+
+    async def chat(
+        self, request: ChatRequest, *, preferences: PreferenceProfile | None = None
+    ) -> ChatOutcome:
+        """Queue for a generation slot, then run with the caller's preferences."""
+        refused = await self._acquire_slot()
+        if refused is not None:
+            self._requests += 1
+            return self._error(uuid4(), refused)
+        try:
+            if preferences is not None:
+                # Applied inside the slot: per-account cache/learning/routing
+                # choices take effect for this request.
+                self.update_preferences(preferences)
+            outcome = await self._chat_once(request, prefer_cloud=True)
+            if isinstance(outcome, _RetryLocal):
+                outcome = await self._chat_once(request, prefer_cloud=False)
+            assert not isinstance(outcome, _RetryLocal)
+            return outcome
+        finally:
+            self._slot().release()
+
+    def cloud_ready(self) -> bool:
+        """True when the selected destination could actually be dispatched to."""
+        model_id = self._cloud_model_id
+        if model_id is None or not self.dispatcher._target(model_id).key_available:
+            return False
+        provider = self.dispatcher.cloud_providers().get(model_id)
+        return provider is None or provider.runtime_model is not None
 
     @property
     def _cloud_candidates(self) -> tuple[str, ...]:
@@ -182,6 +285,11 @@ class ChatOrchestrator:
 
     @property
     def router(self) -> Router:
+        if (
+            isinstance(self._router, LightGBMRouter)
+            and not self._preferences.local_learning_enabled
+        ):
+            return self._router.rules
         return self._router
 
     def update_preferences(self, profile: PreferenceProfile) -> None:
@@ -233,7 +341,7 @@ class ChatOrchestrator:
         )
 
     def _router_type(self) -> Literal["rules", "lightgbm"]:
-        return self._router.router_type
+        return self.router.router_type
 
     def _error(self, request_id: UUID, code: ErrorCode, *, masked: bool = False) -> ErrorResponse:
         self._errors += 1
@@ -331,7 +439,7 @@ class ChatOrchestrator:
             manifest_version=manifest_version,
             task=state.task,
             router_type=self._router_type(),
-            router_version=self._router.router_version,
+            router_version=self.router.router_version,
             mock=self._mode == "mock",
             generation_metrics=generation_metrics,
         )
@@ -353,10 +461,12 @@ class ChatOrchestrator:
                 return ResponseConstraints(min_bullets=int(bullets[1]), max_bullets=int(bullets[1]))
         return spec
 
-    async def chat(self, request: ChatRequest) -> ChatOutcome:
+    async def _chat_once(
+        self, request: ChatRequest, *, prefer_cloud: bool
+    ) -> ChatOutcome | _RetryLocal:
         request_id = uuid4()
         self._requests += 1
-        if self._closed or self._active >= self._max_active:
+        if self._closed:
             return self._error(request_id, ErrorCode.UNAVAILABLE)
         self._purge()
         self._active += 1
@@ -408,9 +518,32 @@ class ChatOrchestrator:
             session._task = task
             constraints = self._constraints(request, task, sanitized.payload)
             snapshot = self.registry.snapshot()
-            plan = self._router.rank(sanitized.payload, task, snapshot, self._preferences)
+            plan = self.router.rank(sanitized.payload, task, snapshot, self._preferences)
             plan = RoutingPlan.model_validate(plan.model_dump(warnings=False))
             entries = {entry.manifest.id: entry for entry in snapshot.roster.entries}
+            # Owner choice (per message, else per task) goes first when it is an
+            # eligible local model; otherwise the rules' ranking stands.
+            chosen = request.preferred_model_id or self._preferences.model_for(task)
+            if (
+                chosen is not None
+                and plan.model_ids
+                and chosen in snapshot.eligible_model_ids
+                and chosen in entries
+                and plan.model_ids[0] != chosen
+            ):
+                rest = [
+                    (item, version)
+                    for item, version in zip(plan.model_ids, plan.manifest_versions, strict=True)
+                    if item != chosen
+                ]
+                ordered = [(chosen, entries[chosen].manifest.version), *rest][:2]
+                plan = RoutingPlan.model_validate(
+                    {
+                        **plan.model_dump(warnings=False),
+                        "model_ids": tuple(item for item, _ in ordered),
+                        "manifest_versions": tuple(version for _, version in ordered),
+                    }
+                )
             if plan.model_ids:
                 lease = self.registry.lease(plan.model_ids, snapshot=snapshot)
             routing_ms = (perf_counter() - routing_started) * 1000
@@ -433,9 +566,21 @@ class ChatOrchestrator:
             # A provisional state is kept locally, never inserted in the pending store.
             state: PendingChat | None = None
             cloud_only = request.mode == ExecutionMode.CLOUD_ONLY
+            cloud_allowed_mode = request.mode in {
+                ExecutionMode.ASK_BEFORE_CLOUD,
+                ExecutionMode.AUTO_CLOUD,
+            }
+            if cloud_allowed_mode:
+                session._owner_cloud_preferred = self._preferences.cloud_preferred_tasks
+            prefer_cloud_now = (
+                prefer_cloud
+                and cloud_allowed_mode
+                and task in self._preferences.cloud_preferred_tasks
+                and self.cloud_ready()
+            )
             local_plan = (
                 ()
-                if cloud_only
+                if cloud_only or prefer_cloud_now
                 else tuple(zip(plan.model_ids, plan.manifest_versions, strict=True))
             )
             for model_id, version in local_plan:
@@ -485,7 +630,7 @@ class ChatOrchestrator:
                             timings=timings,
                             task=task,
                             router_type=self._router_type(),
-                            router_version=self._router.router_version,
+                            router_version=self.router.router_version,
                             mock=self._mode == "mock",
                         )
                 tick = perf_counter()
@@ -550,7 +695,7 @@ class ChatOrchestrator:
                 policy = self.dispatcher.gate.policy
                 if (
                     request.mode == ExecutionMode.LOCAL_ONLY
-                    or self._cloud_model_id is None
+                    or not self.cloud_ready()
                     or task not in policy.cloud_preferred_categories
                     or CloudFallbackReason.CLOUD_PREFERRED not in policy.allowed_fallback_reasons
                 ):
@@ -560,14 +705,17 @@ class ChatOrchestrator:
                 break
             if request.mode == ExecutionMode.LOCAL_ONLY:
                 return self._error(request_id, last_error)
-            if self._cloud_model_id is None:
-                # Cloud-only with nothing configured must say so rather than
-                # report a local failure that was never attempted.
+            if self._cloud_model_id is None or not self.cloud_ready():
+                # Cloud-only with no usable destination (none configured, no
+                # key, or no model chosen) must say "unavailable"; letting it
+                # reach the gate reported a misleading "policy blocked".
                 return self._error(request_id, ErrorCode.UNAVAILABLE if cloud_only else last_error)
             policy = self.dispatcher.gate.policy
             reason: CloudFallbackReason | None = None
             if cloud_only:
                 reason = CloudFallbackReason.CLOUD_ONLY
+            elif prefer_cloud_now:
+                reason = CloudFallbackReason.CLOUD_PREFERRED
             elif best_local is not None:
                 reason = CloudFallbackReason.CLOUD_PREFERRED
             elif not plan.model_ids and policy.allow_no_local_model_cloud:
@@ -584,7 +732,22 @@ class ChatOrchestrator:
             if reason is None:
                 return self._error(request_id, last_error)
             tick = perf_counter()
-            cloud = await self.dispatcher.dispatch(session, self._cloud_model_id, reason=reason)
+            targets = list(self.ready_cloud_ids()) or [self._cloud_model_id]
+            cloud_target = targets[0]
+            cloud = await self.dispatcher.dispatch(session, cloud_target, reason=reason)
+            # Failover across ready providers only where no approval binds the
+            # request to one exact destination (auto/cloud-only modes): one
+            # attempt per provider, never for ask-before-cloud.
+            if request.mode != ExecutionMode.ASK_BEFORE_CLOUD:
+                for alternative in targets[1:]:
+                    if not isinstance(cloud, ProviderFailure) or cloud.error_code in {
+                        ErrorCode.POLICY_BLOCKED,
+                        ErrorCode.APPROVAL_CONFLICT,
+                    }:
+                        break
+                    session._cloud_used = False
+                    cloud_target = alternative
+                    cloud = await self.dispatcher.dispatch(session, cloud_target, reason=reason)
             generation_ms += (perf_counter() - tick) * 1000
             timings = ResponseTimings(
                 total_ms=(perf_counter() - started) * 1000,
@@ -614,7 +777,7 @@ class ChatOrchestrator:
                     constraints,
                     task,
                     timings,
-                    self._cloud_model_id,
+                    cloud_target,
                     lease=lease,
                     best_local=best_local,
                 )
@@ -632,6 +795,11 @@ class ChatOrchestrator:
                 if best_local:
                     self._completed += 1
                     return best_local
+                if prefer_cloud_now:
+                    # The owner preferred cloud for this task but it failed or
+                    # policy refused it (e.g. a hard-blocked identifier): local
+                    # generation is always permitted, so answer locally.
+                    return _RETRY_LOCAL
                 return self._error(request_id, cloud.error_code)
             state = self._local_state(session, context, constraints, task, timings, lease)
             finalized = self._finalize(
@@ -689,11 +857,20 @@ class ChatOrchestrator:
         )
 
     async def approval(self, request_id: UUID, decision: ApprovalRequest) -> ChatOutcome:
+        refused = await self._acquire_slot()
+        if refused is not None:
+            return self._error(request_id, refused)
+        try:
+            return await self._approval_once(request_id, decision)
+        finally:
+            self._slot().release()
+
+    async def _approval_once(self, request_id: UUID, decision: ApprovalRequest) -> ChatOutcome:
         try:
             decision = ApprovalRequest.model_validate(decision.model_dump(warnings=False))
         except (AttributeError, TypeError, ValueError):
             return self._error(request_id, ErrorCode.INVALID_REQUEST)
-        if self._closed or self._active >= self._max_active:
+        if self._closed:
             return self._error(request_id, ErrorCode.UNAVAILABLE)
         self._purge()
         with self._pending_lock:

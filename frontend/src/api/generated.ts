@@ -1,5 +1,125 @@
 // Generated from the actual FastAPI OpenAPI schema. Run make generate-api.
 export interface paths {
+    "/api/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_api_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Current User */
+        get: operations["current_user_api_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change Password */
+        post: operations["change_password_api_auth_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Register */
+        post: operations["register_api_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Workspace State */
+        get: operations["get_workspace_state_api_auth_state_get"];
+        /** Put Workspace State */
+        put: operations["put_workspace_state_api_auth_state_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Auth Status */
+        get: operations["auth_status_api_auth_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cache": {
         parameters: {
             query?: never;
@@ -62,6 +182,29 @@ export interface paths {
         put?: never;
         /** Approval */
         post: operations["approval_api_chat__request_id__approval_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chat/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Chat
+         * @description Stop this account's running or queued generations.
+         *
+         *     Cancelling the request task closes the runtime HTTP request, so Ollama
+         *     stops generating too, and the slot frees for the next prompt.
+         */
+        post: operations["cancel_chat_api_chat_cancel_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -168,6 +311,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/cloud/{model_id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test Cloud Destination
+         * @description Check key and model without sending any prompt: lists the models the key reaches.
+         */
+        post: operations["test_cloud_destination_api_cloud__model_id__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/cloud/presets": {
         parameters: {
             query?: never;
@@ -205,6 +368,43 @@ export interface paths {
         post?: never;
         /** Delete All Conversations */
         delete: operations["delete_all_conversations_api_conversations_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations-unclaimed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unclaimed Conversations */
+        get: operations["unclaimed_conversations_api_conversations_unclaimed_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations-unclaimed/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim Conversations
+         * @description Owner only: adopt conversations saved before accounts existed.
+         */
+        post: operations["claim_conversations_api_conversations_unclaimed_claim_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -256,6 +456,94 @@ export interface paths {
         get: operations["metrics_status_api_metrics_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Models Overview */
+        get: operations["models_overview_api_models_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/{model_id}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install Model */
+        post: operations["install_model_api_models__model_id__install_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/{model_id}/license": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve License
+         * @description Owner sign-off that they reviewed this candidate's license, bound to its digest.
+         */
+        post: operations["approve_license_api_models__model_id__license_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/{model_id}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan Model Install */
+        post: operations["plan_model_install_api_models__model_id__plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/benchmark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Benchmark */
+        post: operations["run_benchmark_api_models_benchmark_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -372,6 +660,64 @@ export interface components {
              */
             status?: "approval_required";
         };
+        /** AuthCredentials */
+        AuthCredentials: {
+            /** Password */
+            password: string;
+            /** Username */
+            username: string;
+        };
+        /** AuthStatusResponse */
+        AuthStatusResponse: {
+            /** Has Users */
+            has_users: boolean;
+            /** Registration Open */
+            registration_open: boolean;
+        };
+        /** AuthUserResponse */
+        AuthUserResponse: {
+            /** Authenticated */
+            authenticated: boolean;
+            /** Created At */
+            created_at?: number | null;
+            /** Is Owner */
+            is_owner?: boolean | null;
+            /** Last Login At */
+            last_login_at?: number | null;
+            /** User Id */
+            user_id?: string | null;
+            /** Username */
+            username?: string | null;
+        };
+        /** BenchmarkInfo */
+        BenchmarkInfo: {
+            /** Load Ms */
+            load_ms?: number | null;
+            /** Measured At */
+            measured_at: number;
+            /** Median Total Ms */
+            median_total_ms?: number | null;
+            /** Output Tokens Per Second */
+            output_tokens_per_second?: number | null;
+            /** Runs */
+            runs: number;
+        };
+        /** BenchmarkResult */
+        BenchmarkResult: {
+            benchmark?: components["schemas"]["BenchmarkInfo"] | null;
+            /** Error */
+            error?: string | null;
+            /** Model Id */
+            model_id: string;
+            /** Ok */
+            ok: boolean;
+        };
+        /** BenchmarkRunResponse */
+        BenchmarkRunResponse: {
+            overview: components["schemas"]["ModelsOverview"];
+            /** Results */
+            results: components["schemas"]["BenchmarkResult"][];
+        };
         /** CacheClearedResponse */
         CacheClearedResponse: {
             /** Deleted */
@@ -467,6 +813,11 @@ export interface components {
              */
             models?: components["schemas"]["CatalogModel"][];
         };
+        /** ChatCancelResponse */
+        ChatCancelResponse: {
+            /** Cancelled */
+            cancelled: number;
+        };
         /** ChatRequest */
         ChatRequest: {
             constraints?: components["schemas"]["ResponseConstraints"];
@@ -478,6 +829,8 @@ export interface components {
             /** @default local_only */
             mode?: components["schemas"]["ExecutionMode"];
             options?: components["schemas"]["GenerationOptions"];
+            /** Preferred Model Id */
+            preferred_model_id?: string | null;
             /** Prompt */
             prompt: string;
             /** @default unspecified */
@@ -548,6 +901,11 @@ export interface components {
         CloudApiKeyUpdate: {
             /** Api Key */
             api_key: string;
+            /**
+             * Remember
+             * @default false
+             */
+            remember?: boolean;
         };
         /** CloudDestinationCreate */
         CloudDestinationCreate: {
@@ -562,6 +920,11 @@ export interface components {
         };
         /** CloudDestinationInfo */
         CloudDestinationInfo: {
+            /**
+             * Active
+             * @default false
+             */
+            active?: boolean;
             /** Display Name */
             display_name: string;
             /** Endpoint */
@@ -569,14 +932,24 @@ export interface components {
             /** Key Available */
             key_available: boolean;
             /**
+             * Key Remembered
+             * @default false
+             */
+            key_remembered?: boolean;
+            /**
              * Key Source
              * @enum {string}
              */
-            key_source: "env" | "runtime" | "none";
+            key_source: "env" | "runtime" | "stored" | "none";
             /** Model Id */
             model_id: string;
             /** Model Version */
             model_version: string;
+            /**
+             * Ready
+             * @default false
+             */
+            ready?: boolean;
             /** Runtime Model */
             runtime_model?: string | null;
         };
@@ -587,6 +960,11 @@ export interface components {
              * @default []
              */
             destinations?: components["schemas"]["CloudDestinationInfo"][];
+            /**
+             * Remember Supported
+             * @default false
+             */
+            remember_supported?: boolean;
         };
         /**
          * CloudFallbackReason
@@ -638,6 +1016,20 @@ export interface components {
              * @default []
              */
             presets?: components["schemas"]["CloudPresetInfo"][];
+        };
+        /** CloudTestResult */
+        CloudTestResult: {
+            /** Model Id */
+            model_id: string;
+            /**
+             * Models Available
+             * @default 0
+             */
+            models_available?: number;
+            /** Ok */
+            ok: boolean;
+            /** Problem */
+            problem?: string | null;
         };
         /** ConversationDetail */
         ConversationDetail: {
@@ -777,6 +1169,17 @@ export interface components {
              */
             temperature?: number;
         };
+        /** HardwareSummary */
+        HardwareSummary: {
+            /** Available Ram Bytes */
+            available_ram_bytes?: number | null;
+            /** Model Store Free Bytes */
+            model_store_free_bytes?: number | null;
+            /** Platform */
+            platform?: string | null;
+            /** Ram Bytes */
+            ram_bytes?: number | null;
+        };
         /** HealthResponse */
         HealthResponse: {
             /** Eligible Local Models */
@@ -807,6 +1210,44 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** InstallPlanResponse */
+        InstallPlanResponse: {
+            /** Approval Digest */
+            approval_digest: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Model Id */
+            model_id: string;
+            /** Pinned Digest */
+            pinned_digest: string;
+            /** Required Disk Bytes */
+            required_disk_bytes: number;
+            /** Runtime Tag */
+            runtime_tag: string;
+            /** Size Bytes */
+            size_bytes: number;
+        };
+        /** InstallRequest */
+        InstallRequest: {
+            /** Approval Digest */
+            approval_digest: string;
+        };
+        /** InstallResult */
+        InstallResult: {
+            /** Error */
+            error?: string | null;
+            /** Model Id */
+            model_id: string;
+            overview?: components["schemas"]["ModelsOverview"] | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "installed" | "failed";
+        };
         /** JsonField */
         JsonField: {
             kind: components["schemas"]["JsonType"];
@@ -836,6 +1277,58 @@ export interface components {
          * @enum {string}
          */
         JsonType: "object" | "array" | "string" | "number" | "integer" | "boolean" | "null";
+        /** LocalModelInfo */
+        LocalModelInfo: {
+            benchmark?: components["schemas"]["BenchmarkInfo"] | null;
+            /** Blocked Reason */
+            blocked_reason?: string | null;
+            /** Family */
+            family: string;
+            /** Id */
+            id: string;
+            /**
+             * Installable
+             * @default false
+             */
+            installable?: boolean;
+            /** License */
+            license?: string | null;
+            /**
+             * License Status
+             * @default approved
+             * @enum {string}
+             */
+            license_status?: "approved" | "needs_review";
+            /** License Url */
+            license_url?: string | null;
+            /** Memory Bytes */
+            memory_bytes?: number | null;
+            /** Resident */
+            resident?: boolean | null;
+            /**
+             * Restart Required
+             * @default false
+             */
+            restart_required?: boolean;
+            /** Runtime Tag */
+            runtime_tag: string;
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "installed_inactive" | "not_installed";
+            /**
+             * Suggested
+             * @default false
+             */
+            suggested?: boolean;
+            /** Suggestion Reason */
+            suggestion_reason?: string | null;
+            /** Tasks */
+            tasks: components["schemas"]["TaskCategory"][];
+        };
         /** MetricsResponse */
         MetricsResponse: {
             /**
@@ -882,6 +1375,31 @@ export interface components {
              */
             status?: "ephemeral_only";
         };
+        /** ModelsOverview */
+        ModelsOverview: {
+            hardware: components["schemas"]["HardwareSummary"];
+            /**
+             * Is Owner
+             * @default false
+             */
+            is_owner?: boolean;
+            /**
+             * Managed Limit
+             * @default 3
+             */
+            managed_limit?: number;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "mock" | "real" | "injected";
+            /** Models */
+            models: components["schemas"]["LocalModelInfo"][];
+            /** Runtime Available */
+            runtime_available: boolean;
+            /** Uncovered Tasks */
+            uncovered_tasks: components["schemas"]["TaskCategory"][];
+        };
         /** ModelUsage */
         ModelUsage: {
             /** Count */
@@ -890,6 +1408,13 @@ export interface components {
             model_id: string;
             /** Model Version */
             model_version: string;
+        };
+        /** PasswordChangeRequest */
+        PasswordChangeRequest: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
         };
         /** PerCategoryLatency */
         PerCategoryLatency: {
@@ -904,10 +1429,20 @@ export interface components {
         /** PreferencesResponse */
         PreferencesResponse: {
             /**
+             * Cloud Preferred Tasks
+             * @default []
+             */
+            cloud_preferred_tasks?: components["schemas"]["TaskCategory"][];
+            /**
              * Exact Cache Enabled
              * @default false
              */
             exact_cache_enabled?: boolean;
+            /**
+             * Learned Router Available
+             * @default false
+             */
+            learned_router_available?: boolean;
             /**
              * Local Learning Enabled
              * @default false
@@ -921,6 +1456,11 @@ export interface components {
              */
             persistent_analytics_enabled?: boolean;
             /**
+             * Task Models
+             * @default []
+             */
+            task_models?: components["schemas"]["TaskModelChoice"][];
+            /**
              * Workload Persistence Enabled
              * @default false
              */
@@ -928,12 +1468,16 @@ export interface components {
         };
         /** PreferencesUpdateRequest */
         PreferencesUpdateRequest: {
+            /** Cloud Preferred Tasks */
+            cloud_preferred_tasks?: components["schemas"]["TaskCategory"][] | null;
             /** Exact Cache Enabled */
             exact_cache_enabled?: boolean | null;
             /** Local Learning Enabled */
             local_learning_enabled?: boolean | null;
             /** Persistent Analytics Enabled */
             persistent_analytics_enabled?: boolean | null;
+            /** Task Models */
+            task_models?: components["schemas"]["TaskModelChoice"][] | null;
             /** Workload Persistence Enabled */
             workload_persistence_enabled?: boolean | null;
         };
@@ -1000,6 +1544,12 @@ export interface components {
          * @enum {string}
          */
         TaskCategory: "qa" | "summarise" | "extract" | "classify" | "reason" | "format" | "code";
+        /** TaskModelChoice */
+        TaskModelChoice: {
+            /** Model Id */
+            model_id: string;
+            task: components["schemas"]["TaskCategory"];
+        };
         /**
          * TelemetrySummary
          * @description Aggregate numbers suitable for a lightweight dashboard.
@@ -1048,6 +1598,11 @@ export interface components {
              */
             suppression_threshold?: number;
         };
+        /** UnclaimedConversationsResponse */
+        UnclaimedConversationsResponse: {
+            /** Count */
+            count: number;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -1061,6 +1616,28 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * WorkspaceState
+         * @description Per-account workspace choices restored at sign-in. Never prompt/answer text.
+         */
+        WorkspaceState: {
+            /** Last Conversation Id */
+            last_conversation_id?: string | null;
+            /**
+             * Mode
+             * @default local_only
+             * @enum {string}
+             */
+            mode?: "local_only" | "ask_before_cloud" | "auto_cloud" | "cloud_only";
+            /**
+             * Sensitivity Scope
+             * @default unspecified
+             * @enum {string}
+             */
+            sensitivity_scope?: "unspecified" | "non_sensitive" | "confidential";
+            /** Task Hint */
+            task_hint?: ("qa" | "summarise" | "extract" | "classify" | "reason" | "format" | "code") | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -1070,6 +1647,218 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    login_api_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthCredentials"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthUserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthUserResponse"];
+                };
+            };
+        };
+    };
+    current_user_api_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthUserResponse"];
+                };
+            };
+        };
+    };
+    change_password_api_auth_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthUserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_api_auth_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthCredentials"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthUserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workspace_state_api_auth_state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceState"];
+                };
+            };
+        };
+    };
+    put_workspace_state_api_auth_state_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceState"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auth_status_api_auth_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthStatusResponse"];
+                };
+            };
+        };
+    };
     clear_cache_api_cache_delete: {
         parameters: {
             query?: never;
@@ -1159,7 +1948,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1248,7 +2037,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Entity */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1291,6 +2080,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_chat_api_chat_cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatCancelResponse"];
                 };
             };
         };
@@ -1511,6 +2320,37 @@ export interface operations {
             };
         };
     };
+    test_cloud_destination_api_cloud__model_id__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CloudTestResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     cloud_presets_api_cloud_presets_get: {
         parameters: {
             query?: never;
@@ -1600,6 +2440,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CacheClearedResponse"];
+                };
+            };
+        };
+    };
+    unclaimed_conversations_api_conversations_unclaimed_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnclaimedConversationsResponse"];
+                };
+            };
+        };
+    };
+    claim_conversations_api_conversations_unclaimed_claim_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnclaimedConversationsResponse"];
                 };
             };
         };
@@ -1702,6 +2582,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetricsResponse"];
+                };
+            };
+        };
+    };
+    models_overview_api_models_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsOverview"];
+                };
+            };
+        };
+    };
+    install_model_api_models__model_id__install_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstallRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    approve_license_api_models__model_id__license_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelsOverview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_model_install_api_models__model_id__plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InstallPlanResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_benchmark_api_models_benchmark_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkRunResponse"];
                 };
             };
         };

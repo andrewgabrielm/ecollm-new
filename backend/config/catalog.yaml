@@ -64,6 +64,7 @@ models:
     memory_bytes: 2147483648
     platforms:
       - macos-arm64
+      - windows-x86_64
     verification: verified
   - id: qwen25-coder-1-5b
     pinned_digest: d7372fd828518a4d38b1eb196c673c31a85f2ed302b3d1e406c4c2d1b64a0668
@@ -89,6 +90,7 @@ models:
     memory_bytes: 2147483648
     platforms:
       - macos-arm64
+      - windows-x86_64
     verification: verified
   # Third catalog candidate: reviewed but intentionally not downloaded in Step 09.
   - id: qwen25-0-5b
@@ -113,4 +115,5 @@ models:
     memory_bytes: 1073741824
     platforms:
       - macos-arm64
+      - windows-x86_64
     verification: verified

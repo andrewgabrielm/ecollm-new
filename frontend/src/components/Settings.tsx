@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CatalogSummary, ChatApi, Preferences } from "../api/client";
+import type { ChatApi, Preferences } from "../api/client";
 
 type PreferenceKey =
   | "exact_cache_enabled"
@@ -15,7 +15,6 @@ export function Settings({
   connection: "checking" | "ready" | "offline";
 }) {
   const [prefs, setPrefs] = useState<Preferences | null>(null);
-  const [catalog, setCatalog] = useState<CatalogSummary | null>(null);
   const [saving, setSaving] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -25,14 +24,8 @@ export function Settings({
   const load = useCallback(async () => {
     if (connection !== "ready") return;
     try {
-      const [loadedPrefs, loadedCatalog] = await Promise.all([
-        api.getPreferences(),
-        api.getCatalog(),
-      ]);
-      if (mounted.current) {
-        setPrefs(loadedPrefs);
-        setCatalog(loadedCatalog);
-      }
+      const loadedPrefs = await api.getPreferences();
+      if (mounted.current) setPrefs(loadedPrefs);
     } catch {
       /* will retry on next connection change */
     }
@@ -103,7 +96,10 @@ export function Settings({
 
   return (
     <div className="settings-panel">
-      <span className="eyebrow">Workspace settings</span>
+      <p className="field-note">
+        These settings belong to your account only. Other people on this device
+        keep their own.
+      </p>
       <label className="toggle-row">
         <input
           type="checkbox"
@@ -151,13 +147,17 @@ export function Settings({
           onChange={() =>
             void togglePreference("local_learning_enabled", "Local learning")
           }
-          disabled={saving}
+          disabled={
+            saving ||
+            (!prefs.learned_router_available && !prefs.local_learning_enabled)
+          }
         />
         <span>Local learning</span>
       </label>
       <p className="field-note">
-        Enable the learned router's use of your local observations. Turning this
-        off falls back to the rules router.
+        {prefs.learned_router_available
+          ? "Use the trained router promoted on this device. Turning this off falls back to the rules router."
+          : "No trained router has been promoted on this device yet, so this would have no effect: the rules router decides. Train and promote one first (make train-router / promote-router)."}
       </p>
       <label className="toggle-row">
         <input
@@ -171,9 +171,10 @@ export function Settings({
         <span>Save chat history</span>
       </label>
       <p className="field-note">
-        Keeps conversations on this device so they survive a reload. This is the
-        only setting that writes your prompts and answers to disk. Turning it
-        off deletes every saved conversation immediately.
+        Keeps your conversations on this device so they survive a reload and a
+        sign-out. This is the only setting that writes prompts and answers to
+        disk. Turning it off immediately deletes your saved conversations (other
+        accounts are not affected).
       </p>
       <button
         className="quiet small"
@@ -182,33 +183,6 @@ export function Settings({
       >
         {resetting ? "Resetting..." : "Reset preferences"}
       </button>
-      {catalog && (
-        <section className="catalog-panel" aria-label="Model catalog">
-          <span className="eyebrow">Managed models</span>
-          <ul className="catalog-list">
-            {catalog.models.map((row) => (
-              <li
-                key={`${row.model_id}@${row.manifest_version}`}
-                data-testid={`catalog-${row.model_id}`}
-              >
-                <span className="model-name">{row.model_id}</span>
-                <span className="meta">
-                  {row.verified ? "verified" : "unverified"} ·{" "}
-                  {row.installed ? "installed" : "not installed"}
-                  {row.resident === true ? " · resident" : ""}
-                  {row.eligible ? "" : " · ineligible"}
-                </span>
-              </li>
-            ))}
-          </ul>
-          {!catalog.hardware_known && (
-            <p className="field-note">
-              Hardware probe has not been run; some eligibility checks are
-              unknown.
-            </p>
-          )}
-        </section>
-      )}
       {notice && (
         <p className="settings-notice" role="status">
           {notice}

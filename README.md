@@ -1,13 +1,13 @@
 # ecolm — a local-first LLM broker
 
-A single-user chat application that answers from **small language models running on your
-own machine**, and only reaches a cloud provider when a local model cannot do the job and
-you have allowed it. Prompts are scanned for identifiers and masked before they reach any
-model; a cloud call shows you the exact text that will leave the machine, and waits for
-your approval.
+A chat application that answers from **small language models running on your own
+machine**, and only reaches a cloud provider when you allow it: on local failure, or for
+the task types you chose to send to the cloud. Prompts are scanned for identifiers and
+masked before they reach any model; in *Ask first* mode a cloud call shows you the exact
+text that will leave the machine and waits for your approval.
 
-Everything runs on loopback. There is no account, no server component and no telemetry
-that leaves the device.
+Everything runs on loopback. Local accounts keep each person's chats and settings apart
+on a shared device; there is no server component and no telemetry leaves the device.
 
 ---
 
@@ -62,7 +62,25 @@ Then, in another terminal:
 MOCK_MODE=0 make app-start
 ```
 
-Open **<http://127.0.0.1:5173>**.
+Open **<http://127.0.0.1:5173>**. The first time, you create the first account; it
+becomes the **device owner** (see [Accounts](#accounts)).
+
+**Windows without `make`** (two PowerShell windows):
+
+```powershell
+# window 1: backend (leave out the MOCK_MODE line for mock models)
+$env:PYTHONPATH = (Get-Location).Path
+$env:MOCK_MODE = "0"
+python -m backend.api.server --ui
+
+# window 2: UI
+cd frontend; npm run dev
+```
+
+Stop the backend with **Ctrl+C**. Closing the window instead can leave `var\runtime.lock`
+behind; if startup then fails with `runtime_operation_active_or_stale_lock` and no backend
+is running, delete that file. Restart the UI whenever you restart the backend (it reads
+the backend's bridge token at startup).
 
 `app-start` launches the API and the UI together, checks both ports are free, clears a
 stale UI socket from a previous crash, and waits for the backend to answer before starting
@@ -146,11 +164,14 @@ your message
  POLICY GATE ──────── the only path to a model
     │
     ├── local cascade ──── model A, then model B if A fails validation
+    │                      (your per-task or per-message model choice goes first)
     │
-    └── cloud fallback ─── only if: local failed
-                            AND mode allows it
+    └── cloud ──────────── only if the mode allows it AND
+                            (local failed, OR you chose "prefer cloud" for this task,
+                             OR the mode is Cloud only)
                             AND no hard-blocked identifier is present
-                            AND (in ask mode) you approved this exact text
+                            AND (in Ask first) you approved this exact text
+                            (if a preferred cloud call fails, the local model answers)
     │
     ▼
  inspect ──────────── check the answer before you see it
@@ -170,10 +191,27 @@ trusted input, so no component downstream can ever see the raw prompt.
 
 - Multi-turn conversation with real memory — follow-ups like "now add them together" work.
 - Enter sends, Shift+Enter for a newline.
-- The model is told the current date, so "what day is it" is answered rather than guessed.
-- Each answer shows which model produced it, the route taken, why that route, and latency.
+- The mode chips above the message box choose where it may be answered: **Local**,
+  **Ask first**, **Auto cloud**, **Cloud**. Next to them: a task hint and, with two or
+  more local models, a model picker for this message.
+- Each answer shows the model, the detected task, a **switched model** tag when it differs
+  from the previous answer, the route, and latency.
+- Messages sent while a model is busy wait their turn instead of failing. **Stop** cancels
+  the running generation, so the next message starts straight away.
 
-### Local models
+### Accounts
+
+- The first account created on a device is the **owner**. After that the sign-in page no
+  longer offers registration; the owner adds accounts in Settings → Account.
+- Each account has its own saved chats, privacy settings, routing choices and analytics,
+  and gets its privacy mode, task hint and last conversation back on sign-in.
+- Five wrong passwords lock that username for 60 seconds.
+- Conversations saved before accounts existed can be moved into the owner's account
+  (Settings → Account).
+- Accounts separate people sharing a device; they do not protect against someone with
+  access to your Windows account or the `var/` directory.
+
+### Local models and routing
 
 Models are pinned by digest in `backend/config/catalog.yaml` and verified against that
 digest after download. Two are installed by the quick start:
@@ -182,10 +220,31 @@ digest after download. Two are installed by the quick start:
 | --- | --- | --- |
 | `qwen2.5:1.5b` | qa, summarise, reason | installed |
 | `qwen2.5-coder:1.5b` | code, format, extract | installed |
-| `qwen2.5:0.5b` | qa, classify | reviewed, not downloaded |
+| `qwen2.5:0.5b` | qa, classify | reviewed, downloadable from the app |
 
-If the first model returns structurally invalid output (for example, malformed JSON when
-JSON was required), the broker cascades to the second.
+Routing uses the task the message is classified as, and the model that declares it. When
+memory only fits one model, the broker unloads the idle one (never deletes it, and never
+touches models you run outside ecolm) so switching actually happens. If the first model
+returns structurally invalid output (for example, malformed JSON when JSON was required),
+the broker cascades to the second.
+
+**Settings → Routing:** pin a local model per task type (or leave it on *Auto*), and tick
+**Prefer cloud** for task types you want answered by the cloud first.
+
+**Settings → Models:**
+
+- Status of each model (active, loaded, installed, not installed) and whether it fits
+  this machine.
+- **Measure speed** runs one short fixed prompt per model and records tokens/second and
+  time per answer on *this* device. It measures speed, not quality, and does not change
+  routing.
+- **Download** (owner only) a reviewed model through a single-use plan: size and disk
+  shown first, digest checked against the registry before pulling and verified again
+  after.
+- **Candidates** in `backend/config/catalog_candidates.yaml` (`phi4-mini`, `llama3.2:3b`,
+  `gemma3:4b`, `gemma3:1b`) carry registry-verified digests but no license approval. The
+  owner reads the linked license and clicks *approve*; the approval is bound to that
+  digest. A newly approved candidate starts routing after a backend restart.
 
 ### Privacy
 
@@ -205,15 +264,20 @@ reaches an authorized cloud provider as written. The entity list is a single tup
 
 ### Cloud providers (optional, off by default)
 
-Settings → Cloud providers. Groq is seeded; any OpenAI-compatible
-`/chat/completions` endpoint can be added from the UI.
+Settings → **Cloud**. Groq is seeded; presets (OpenAI, Gemini, Claude and others) or any
+OpenAI-compatible `/chat/completions` endpoint can be added.
 
-1. Paste an API key.
-2. The panel asks that provider which models the key can reach, and offers them as a list.
-3. Pick one.
+Each provider card has three steps:
 
-Keys live in process memory only — never written to disk, never echoed back, cleared on
-restart. Cloud is reached only on local failure, and only in a mode that allows it.
+1. **API key**: paste it. Tick **Remember on this device** to keep it across restarts; it
+   is then encrypted with Windows' per-user data protection (DPAPI) before it is stored.
+   Without the tick, keys stay in memory and clear on restart. Keys are never echoed back.
+2. **Model**: chosen from the models that key can reach. The choice is always kept.
+3. **Test connection**: checks the key and model without sending any prompt.
+
+The summary line names the provider cloud requests will go to (**In use**). In *Auto
+cloud* and *Cloud* modes, if that provider fails, the next ready one is tried once; in
+*Ask first* your approval covers one exact provider, so there is no failover.
 
 Adding a destination widens where your text may travel, so it requires the local write
 token, must be `https`, and must use a DNS hostname — address literals are refused, so the
@@ -221,9 +285,13 @@ cloud path cannot be pointed at loopback, a private range or a cloud metadata se
 
 ### Saved chats (optional, off by default)
 
-Settings → **Save chat history**. Conversations persist in local SQLite and appear in the
-sidebar. This is the only feature that writes prompts and answers to disk. Turning it off
-deletes every saved conversation immediately.
+Settings → Privacy & storage → **Save chat history**, per account. Conversations persist
+in local SQLite, appear in the sidebar, and the last one reopens on sign-in. This is the
+only feature that writes prompts and answers to disk. Turning it off deletes your saved
+conversations immediately; other accounts keep theirs.
+
+**Local learning** stays disabled until a trained router has been promoted on the device
+(`make train-router`, `make promote-router`); until then the rules router decides.
 
 ### Dashboard
 
@@ -237,11 +305,15 @@ never reach it.
 | Data | Location | Default |
 | --- | --- | --- |
 | Current conversation | Browser memory | Always |
-| Saved conversations | `var/broker.sqlite3` | **Off** |
-| Cloud API keys | Process memory | Never persisted |
+| Accounts, sessions | `var/broker.sqlite3` (PBKDF2 password hashes, hashed tokens) | Always |
+| Per-account settings, mode, last conversation id | `var/broker.sqlite3` (no message text) | Always |
+| Saved conversations | `var/broker.sqlite3`, per account | **Off** |
+| Cloud API keys | Process memory; DPAPI-encrypted in `var/` only if you tick *Remember* | Memory only |
+| Chosen cloud model per provider | `var/broker.sqlite3` | Always |
 | Placeholder maps | Process memory, request-scoped | Never persisted |
-| Telemetry | `var/broker.sqlite3` | **Off** |
+| Telemetry | `var/broker.sqlite3`, per account | **Off** |
 | Answer cache | `var/broker.sqlite3` | **Off** |
+| Model speed measurements, license approvals | `var/broker.sqlite3` | When you run or approve them |
 
 Everything under `var/` is git-ignored. Deleting it resets the app.
 
@@ -294,15 +366,17 @@ interactive: `profile-hardware`, `catalog-status`, `model-install`, `real-smoke`
 
 These are real and currently true. None of them fail silently.
 
-- **Task routing does not pick the specialist model.** The router scores candidates on
-  quality, latency and load, but every catalog entry has `quality: null` because
-  benchmarking has not been run. With all scores unknown, ranking falls back to model id,
-  so `qwen2.5-coder` is never selected — including when you set the Code task hint.
+- **Routing uses declared tasks, not measured quality.** No quality benchmark has been
+  run, so the router picks the model whose catalog entry declares the task. *Measure
+  speed* records speed only. Pin a model per task in Settings → Routing if you disagree.
 - **No tool calling.** Live data — weather, news, your calendar — cannot be fetched. The
   model answers from training data or declines. A cloud provider does not change this.
 - **Small models.** 1.5B parameters. Fast and private, noticeably weaker than a
   frontier model at reasoning and long-form writing.
-- **One request at a time.** The real broker runs a single worker.
+- **One generation at a time.** The real broker runs a single worker; further messages
+  queue (up to 8, for at most 120 s) rather than fail.
+- **"Remember on this device" is Windows-only.** Elsewhere cloud keys stay session-only.
+- **Newly approved candidate models need a backend restart** before they are routed to.
 - **Answer cache skips conversations.** The cache key does not include history, so any
   request carrying prior turns bypasses the cache rather than risk returning an answer
   from a different conversation.

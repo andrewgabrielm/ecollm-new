@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from backend.broker.router_interface import Router
     from backend.model_management.hardware import HardwareProbe
     from backend.model_management.initial_install import RuntimeLease
-    from backend.model_management.manifest import ModelCatalog
+    from backend.model_management.manifest import ModelCatalog, ModelManifest
 
 from pydantic import ValidationError
 
@@ -92,6 +92,7 @@ class DispatchSession:
         "_cloud_used",
         "_retry_used",
         "_approval_invalidated",
+        "_owner_cloud_preferred",
         "budget",
     )
 
@@ -123,6 +124,7 @@ class DispatchSession:
         self._cloud_used = False
         self._retry_used = False
         self._approval_invalidated = False
+        self._owner_cloud_preferred: tuple[TaskCategory, ...] = ()
 
     @property
     def request_id(self) -> UUID:
@@ -296,6 +298,7 @@ class GuardedDispatcher:
             session._options,
             session._task,
             session.budget.remaining_seconds,
+            session._owner_cloud_preferred,
         )
 
     def approve(self, session: DispatchSession, proposal: CloudProposal) -> ApprovalReceipt:
@@ -578,6 +581,27 @@ def attach_cloud_destination(broker: "ChatOrchestrator", config: object) -> str:
     return resolved.model_id
 
 
+def activate_local_model(broker: "ChatOrchestrator", manifest: "ModelManifest") -> bool:
+    """Serve a model just installed and digest-verified through the bound flow.
+
+    Lives here because concrete providers are only touched in this module. The
+    shared local provider gains the model; eligibility still comes from the
+    registry's next reconcile, and generation re-checks the digest each call.
+    """
+    provider = next(
+        (item for item in broker.dispatcher._providers.values() if isinstance(item, OllamaProvider)),
+        None,
+    )
+    if provider is None or manifest.pinned_digest is None:
+        return False
+    provider.add_model(
+        manifest.id,
+        OllamaModel(runtime_tag=manifest.runtime_tag, pinned_digest=manifest.pinned_digest),
+    )
+    broker.dispatcher.register(manifest.id, provider)
+    return True
+
+
 async def detach_cloud_destination(broker: "ChatOrchestrator", model_id: str) -> None:
     provider = broker.dispatcher.unregister(model_id)
     closer = getattr(provider, "aclose", None)
@@ -753,6 +777,9 @@ async def build_real_broker(
             raise InitialInstallError("insufficient_or_unknown_resources")
         scanner = analyzer if analyzer is not None else PresidioAnalyzer.preload()
         monitor = LocalResourceMonitor(control, registry, approved_catalog, probe, hardware, report)
+        # Lets the preflight free memory held by another idle catalog model so
+        # routing can actually switch models on memory-limited hardware.
+        monitor.release = control.unload
         capacity = resident_limit(eligible, hardware)
         provider = OllamaProvider(
             {

@@ -187,9 +187,30 @@ class PresidioAnalyzer:
             return tuple(
                 DetectionSpan(item.entity_type, item.start, item.end, item.score)
                 for item in results
+                if item.entity_type != "IP_ADDRESS"
+                or plausible_ip_address(text[item.start : item.end])
             )
         except Exception:
             raise PrivacyError("Privacy analysis failed") from None
+
+
+def plausible_ip_address(candidate: str) -> bool:
+    """Keep real addresses; drop code/number fragments the IP regex also matches.
+
+    Observed: Python's ``[::-1]`` slice was masked as two IPv6 addresses, since
+    ``::`` is technically valid. A real IPv4 has four dotted parts; a real IPv6
+    address worth masking has at least three non-empty groups.
+    """
+    import ipaddress
+
+    value = candidate.strip().strip("[]")
+    try:
+        parsed = ipaddress.ip_address(value)
+    except ValueError:
+        return False
+    if parsed.version == 4:
+        return value.count(".") == 3
+    return sum(1 for group in value.split(":") if group) >= 3
 
 
 def resolve_overlaps(text: str, spans: tuple[DetectionSpan, ...]) -> tuple[DetectionSpan, ...]:

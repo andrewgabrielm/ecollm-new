@@ -162,4 +162,79 @@ MIGRATIONS = (
             "PRIMARY KEY (model_id))",
         ),
     ),
+    Migration(
+        version=8,
+        name="cloud_runtime_model_and_auth_sessions",
+        statements=(
+            "ALTER TABLE owner_cloud_destinations ADD COLUMN runtime_model TEXT",
+            "CREATE TABLE users ("
+            "user_id TEXT NOT NULL, "
+            "username TEXT NOT NULL UNIQUE, "
+            "password_hash TEXT NOT NULL, "
+            "created_at REAL NOT NULL, "
+            "PRIMARY KEY (user_id))",
+            "CREATE TABLE sessions ("
+            "session_id TEXT NOT NULL, "
+            "user_id TEXT NOT NULL, "
+            "token_hash TEXT NOT NULL UNIQUE, "
+            "expires_at REAL NOT NULL, "
+            "created_at REAL NOT NULL, "
+            "PRIMARY KEY (session_id), "
+            "FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE)",
+            "CREATE INDEX idx_sessions_user ON sessions (user_id)",
+            "CREATE INDEX idx_sessions_expires ON sessions (expires_at)",
+        ),
+    ),
+    Migration(
+        version=9,
+        name="per_user_conversations_and_workspace_state",
+        statements=(
+            # Owner column: NULL marks rows saved before accounts existed. They
+            # are claimed by the first account registered, never shared.
+            "ALTER TABLE conversations ADD COLUMN user_id TEXT",
+            "CREATE INDEX idx_conversations_user ON conversations (user_id, updated_at)",
+            # Workspace choices only (mode, scope, task hint, last conversation
+            # id). No prompt or answer text is ever written here.
+            "CREATE TABLE user_state ("
+            "user_id TEXT NOT NULL, "
+            "state_json TEXT NOT NULL, "
+            "updated_at REAL NOT NULL, "
+            "PRIMARY KEY (user_id), "
+            "FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE)",
+        ),
+    ),
+    Migration(
+        version=10,
+        name="cloud_credentials_user_scoping_benchmarks_and_license_approvals",
+        statements=(
+            # Owner-chosen model per destination survives restarts. The key is
+            # stored only on explicit opt-in, encrypted with the OS user store
+            # (Windows DPAPI); a NULL blob means "session only".
+            "CREATE TABLE cloud_credentials ("
+            "model_id TEXT NOT NULL, "
+            "runtime_model TEXT, "
+            "key_blob BLOB, "
+            "updated_at REAL NOT NULL, "
+            "PRIMARY KEY (model_id))",
+            "ALTER TABLE telemetry ADD COLUMN user_id TEXT",
+            "CREATE INDEX idx_telemetry_user ON telemetry (user_id, created_at)",
+            # Local measurements only: timings and token rates, never text.
+            "CREATE TABLE model_benchmarks ("
+            "model_id TEXT NOT NULL, "
+            "model_version TEXT NOT NULL, "
+            "measured_at REAL NOT NULL, "
+            "runs INTEGER NOT NULL, "
+            "median_total_ms REAL, "
+            "output_tokens_per_second REAL, "
+            "load_ms REAL, "
+            "PRIMARY KEY (model_id))",
+            # Owner sign-off for a candidate's license, bound to its digest.
+            "CREATE TABLE license_approvals ("
+            "model_id TEXT NOT NULL, "
+            "pinned_digest TEXT NOT NULL, "
+            "approved_by TEXT NOT NULL, "
+            "approved_at REAL NOT NULL, "
+            "PRIMARY KEY (model_id))",
+        ),
+    ),
 )

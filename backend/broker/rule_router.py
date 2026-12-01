@@ -138,15 +138,19 @@ class RuleRouter:
                         features=row,
                     )
                 )
-            # Declared coverage breaks ties only. It is owner-reviewed catalog
-            # data, not a measurement, so it never outranks a real utility
-            # difference: once benchmarking supplies quality scores those decide,
-            # and this stops mattering. Without it every score is 0.0 and ranking
-            # degrades to alphabetical, which never picks a specialist.
+            # Declared coverage breaks ties only when utility is known. When
+            # quality is unknown for all candidates, declared task coverage
+            # takes precedence over residency so a warm general model does not
+            # hijack specialist tasks (e.g. code).
+            all_unknown_quality = all(item.unknown_quality for item in scores)
             return tuple(
                 sorted(
                     scores,
-                    key=lambda item: (-item.utility, not item.declares_task, item.model_id),
+                    key=lambda item: (
+                        (not item.declares_task, -item.utility, item.model_id)
+                        if all_unknown_quality
+                        else (-item.utility, not item.declares_task, item.model_id)
+                    ),
                 )
             )
         except (AttributeError, TypeError, ValueError):

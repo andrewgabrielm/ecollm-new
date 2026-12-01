@@ -61,21 +61,29 @@ class CloudDestinationStore:
                 raise ValueError("Too many owner cloud destinations")
             connection.execute(
                 "INSERT OR REPLACE INTO owner_cloud_destinations ("
-                "model_id, display_name, endpoint, health_endpoint, created_at"
-                ") VALUES (?, ?, ?, ?, ?)",
+                "model_id, display_name, endpoint, health_endpoint, runtime_model, created_at"
+                ") VALUES (?, ?, ?, ?, ?, ?)",
                 (
                     validated.model_id,
                     validated.display_name,
                     validated.endpoint,
                     validated.health_endpoint,
+                    validated.runtime_model,
                     time(),
                 ),
+            )
+
+    def update_runtime_model(self, model_id: str, runtime_model: str | None) -> None:
+        with self._database.write() as connection:
+            connection.execute(
+                "UPDATE owner_cloud_destinations SET runtime_model = ? WHERE model_id = ?",
+                (runtime_model, model_id),
             )
 
     def list(self) -> tuple[CloudDestinationConfig, ...]:
         with self._database.connect() as connection:
             rows = connection.execute(
-                "SELECT model_id, display_name, endpoint, health_endpoint "
+                "SELECT model_id, display_name, endpoint, health_endpoint, runtime_model "
                 "FROM owner_cloud_destinations ORDER BY created_at"
             ).fetchall()
         destinations: list[CloudDestinationConfig] = []
@@ -88,6 +96,7 @@ class CloudDestinationStore:
                             "display_name": str(row[1]),
                             "endpoint": str(row[2]),
                             "health_endpoint": str(row[3]) if row[3] is not None else None,
+                            "runtime_model": str(row[4]) if row[4] is not None else None,
                             "model_version": "owner-v1",
                         }
                     )

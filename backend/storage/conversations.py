@@ -46,8 +46,18 @@ class ConversationStore:
     def __init__(self, database: LocalDatabase) -> None:
         self._database = database
 
-    def save(self, conversation_id: UUID, messages: tuple[SavedMessage, ...]) -> None:
-        """Replace a conversation's messages, oldest conversations pruned first."""
+    def save(
+        self,
+        conversation_id: UUID,
+        messages: tuple[SavedMessage, ...],
+        *,
+        owner: UUID | None = None,
+    ) -> None:
+        """Replace a conversation's messages, oldest conversations pruned first.
+
+        With ``owner`` set, an id that belongs to another account is refused
+        rather than overwritten, so one user can never replace another's text.
+        """
         if not messages:
             raise ValueError("A saved conversation needs at least one message")
         if len(messages) > MESSAGE_LIMIT:
@@ -59,13 +69,15 @@ class ConversationStore:
         identity = str(conversation_id)
         with self._database.write() as connection:
             existing = connection.execute(
-                "SELECT created_at FROM conversations WHERE id = ?", (identity,)
+                "SELECT created_at, user_id FROM conversations WHERE id = ?", (identity,)
             ).fetchone()
+            if existing is not None and owner is not None and existing[1] != str(owner):
+                raise ValueError("Conversation belongs to another account")
             created = float(existing[0]) if existing else now
             connection.execute(
-                "INSERT OR REPLACE INTO conversations (id, title, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?)",
-                (identity, title, created, now),
+                "INSERT OR REPLACE INTO conversations (id, title, created_at, updated_at, user_id) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (identity, title, created, now, str(owner) if owner is not None else None),
             )
             connection.execute(
                 "DELETE FROM conversation_messages WHERE conversation_id = ?", (identity,)
@@ -79,19 +91,28 @@ class ConversationStore:
                     for index, item in enumerate(messages)
                 ],
             )
+            # Pruning stays inside one account so another user's activity can
+            # never push someone else's history out.
             connection.execute(
-                "DELETE FROM conversations WHERE id NOT IN ("
-                "SELECT id FROM conversations ORDER BY updated_at DESC LIMIT ?)",
-                (CONVERSATION_LIMIT,),
+                "DELETE FROM conversations WHERE user_id IS ? AND id NOT IN ("
+                "SELECT id FROM conversations WHERE user_id IS ? "
+                "ORDER BY updated_at DESC LIMIT ?)",
+                (
+                    str(owner) if owner is not None else None,
+                    str(owner) if owner is not None else None,
+                    CONVERSATION_LIMIT,
+                ),
             )
 
-    def list(self) -> tuple[SavedConversation, ...]:
+    def list(self, *, owner: UUID | None = None) -> tuple[SavedConversation, ...]:
+        where, params = self._owner_clause(owner, "c.")
         with self._database.connect() as connection:
             rows = connection.execute(
                 "SELECT c.id, c.title, c.created_at, c.updated_at, COUNT(m.position) "
                 "FROM conversations c "
                 "LEFT JOIN conversation_messages m ON m.conversation_id = c.id "
-                "GROUP BY c.id ORDER BY c.updated_at DESC"
+                f"{where} GROUP BY c.id ORDER BY c.updated_at DESC",
+                params,
             ).fetchall()
         return tuple(
             SavedConversation(
@@ -104,8 +125,27 @@ class ConversationStore:
             for row in rows
         )
 
-    def messages(self, conversation_id: UUID) -> tuple[SavedMessage, ...]:
+    @staticmethod
+    def _owner_clause(owner: UUID | None, prefix: str = "") -> tuple[str, tuple[str, ...]]:
+        if owner is None:
+            return "", ()
+        return f"WHERE {prefix}user_id = ?", (str(owner),)
+
+    def _owned(self, connection: object, conversation_id: UUID, owner: UUID | None) -> bool:
+        if owner is None:
+            return True
+        row = connection.execute(  # type: ignore[attr-defined]
+            "SELECT 1 FROM conversations WHERE id = ? AND user_id = ?",
+            (str(conversation_id), str(owner)),
+        ).fetchone()
+        return row is not None
+
+    def messages(
+        self, conversation_id: UUID, *, owner: UUID | None = None
+    ) -> tuple[SavedMessage, ...]:
         with self._database.connect() as connection:
+            if not self._owned(connection, conversation_id, owner):
+                return ()
             rows = connection.execute(
                 "SELECT role, content, model_id FROM conversation_messages "
                 "WHERE conversation_id = ? ORDER BY position",
@@ -120,8 +160,10 @@ class ConversationStore:
             for row in rows
         )
 
-    def delete(self, conversation_id: UUID) -> int:
+    def delete(self, conversation_id: UUID, *, owner: UUID | None = None) -> int:
         with self._database.write() as connection:
+            if not self._owned(connection, conversation_id, owner):
+                return 0
             # Messages are removed explicitly rather than relying on cascade, so
             # a connection without foreign keys still leaves no orphaned text.
             connection.execute(
@@ -133,10 +175,35 @@ class ConversationStore:
             )
             return int(cursor.rowcount or 0)
 
-    def delete_all(self) -> int:
+    def delete_all(self, *, owner: UUID | None = None) -> int:
         with self._database.write() as connection:
-            connection.execute("DELETE FROM conversation_messages")
-            cursor = connection.execute("DELETE FROM conversations")
+            if owner is None:
+                connection.execute("DELETE FROM conversation_messages")
+                cursor = connection.execute("DELETE FROM conversations")
+                return int(cursor.rowcount or 0)
+            connection.execute(
+                "DELETE FROM conversation_messages WHERE conversation_id IN ("
+                "SELECT id FROM conversations WHERE user_id = ?)",
+                (str(owner),),
+            )
+            cursor = connection.execute(
+                "DELETE FROM conversations WHERE user_id = ?", (str(owner),)
+            )
+            return int(cursor.rowcount or 0)
+
+    def unowned_ids(self) -> tuple[UUID, ...]:
+        with self._database.connect() as connection:
+            rows = connection.execute(
+                "SELECT id FROM conversations WHERE user_id IS NULL"
+            ).fetchall()
+        return tuple(UUID(str(row[0])) for row in rows)
+
+    def claim_unowned(self, owner: UUID) -> int:
+        """Assign rows saved before accounts existed to the first account."""
+        with self._database.write() as connection:
+            cursor = connection.execute(
+                "UPDATE conversations SET user_id = ? WHERE user_id IS NULL", (str(owner),)
+            )
             return int(cursor.rowcount or 0)
 
     def count(self) -> int:

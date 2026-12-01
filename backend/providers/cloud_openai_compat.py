@@ -122,7 +122,7 @@ class CloudProvider:
         if destination.api_key_variable is not None:
             key_value = source.get(destination.api_key_variable, "")
         self._api_key = SecretStr(key_value)
-        self._key_source: Literal["env", "runtime", "none"] = "env" if key_value else "none"
+        self._key_source: Literal["env", "runtime", "stored", "none"] = "env" if key_value else "none"
         self._runtime_model = self._destination.runtime_model
         self._client = create_client(transport)
 
@@ -131,7 +131,7 @@ class CloudProvider:
         return self._destination
 
     @property
-    def key_source(self) -> "Literal['env', 'runtime', 'none']":
+    def key_source(self) -> "Literal['env', 'runtime', 'stored', 'none']":
         return self._key_source
 
     @property
@@ -148,7 +148,7 @@ class CloudProvider:
     def clear_runtime_model(self) -> None:
         self._runtime_model = self._destination.runtime_model
 
-    def set_api_key(self, value: str) -> None:
+    def set_api_key(self, value: str, *, source: Literal["runtime", "stored"] = "runtime") -> None:
         """Replace the in-memory key. Rejects empty/non-ASCII/whitespace values."""
         if not isinstance(value, str) or not value:
             raise ValueError("Cloud API key must be a non-empty string")
@@ -157,7 +157,7 @@ class CloudProvider:
         if len(value) > 512:
             raise ValueError("Cloud API key exceeds 512 characters")
         self._api_key = SecretStr(value)
-        self._key_source = "runtime"
+        self._key_source = source
 
     def clear_api_key(self) -> None:
         self._api_key = SecretStr("")
@@ -282,9 +282,17 @@ class CloudProvider:
                 if code := status_error(response):
                     return failure(model_id, version, code, start)
                 completion = _Completion.model_validate_json(response.content)
+                # Providers often return a dated snapshot (e.g. gpt-4o-2024-08-06)
+                # or a prefixed name (models/gemini-2.5-flash) rather than the
+                # exact alias requested, and may stop on "length" at max_tokens.
+                model_matches = (
+                    completion.model == runtime_model
+                    or completion.model.startswith(runtime_model)
+                    or completion.model.endswith(f"/{runtime_model}")
+                )
                 if (
-                    completion.model != runtime_model
-                    or completion.choices[0].finish_reason != "stop"
+                    not model_matches
+                    or completion.choices[0].finish_reason not in {"stop", "length"}
                 ):
                     return failure(model_id, version, ErrorCode.VALIDATION_FAILED, start)
                 return ProviderSuccess(

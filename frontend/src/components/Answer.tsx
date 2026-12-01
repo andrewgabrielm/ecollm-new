@@ -1,12 +1,34 @@
 import type { ChatResponse } from "../api/client";
 import { Markdown } from "./Markdown";
 
-export function Answer({ result }: { result: ChatResponse }) {
+export function Answer({
+  result,
+  previousModel,
+}: {
+  result: ChatResponse;
+  previousModel?: string | undefined;
+}) {
+  const switched = Boolean(previousModel) && previousModel !== result.model_id;
   return (
     <article className="answer">
       <Markdown text={result.answer} />
       <div className="answer-chips">
-        <span className="pill">{result.model_id}</span>
+        <span className="pill" title="Model that answered">
+          {result.model_id}
+        </span>
+        {result.task && (
+          <span className="pill subtle-pill" title="Detected task">
+            {result.task}
+          </span>
+        )}
+        {switched && (
+          <span
+            className="pill pill-accent"
+            title={`Previous answer: ${previousModel}`}
+          >
+            switched model
+          </span>
+        )}
         <span className="pill subtle-pill">{result.route}</span>
         <span className="pill subtle-pill">
           {result.reason.replaceAll("_", " ")}

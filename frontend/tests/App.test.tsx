@@ -229,7 +229,8 @@ describe("minimal local chat", () => {
     );
     const { user } = await ready(api);
     await send(user);
-    await user.click(screen.getByRole("button", { name: "Stop waiting" }));
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    expect(api.cancelChat).toHaveBeenCalled();
     const pending = proposal();
     await act(async () => {
       resolve(pending);

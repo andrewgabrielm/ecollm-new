@@ -66,4 +66,5 @@ addopts = "--strict-markers --strict-config --disable-socket --allow-unix-socket
 markers = [
   "slow: explicit opt-in asset/runtime checks, excluded from fast offline checks",
   "privacy: privacy engine, request-local state and sanitized dispatch invariants",
+  "real_auth: exercise real login/session cookies instead of the synthetic signed-in user",
 ]

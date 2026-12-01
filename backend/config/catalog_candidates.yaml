@@ -1,0 +1,112 @@
+# Candidate local models awaiting the owner's license review.
+#
+# Identity was read from the official Ollama registry on 2026-12-01:
+# pinned_digest/revision = SHA-256 of the registry manifest bytes (the method
+# that reproduces the existing qwen2.5:0.5b entry exactly), size_bytes = config
+# + layer sizes, quantization from the model config blob. memory_bytes is a
+# conservative estimate (weights + 8192-token KV cache + runtime buffers,
+# rounded up), not a measurement. Declared tasks are a reviewed starting point
+# for routing tie-breaks, not quality claims; capability provenance stays
+# unknown until benchmarked.
+#
+# Nothing here is installable until the owner approves the license in the app
+# (Models -> Review license). Approval is recorded with this exact digest; if
+# the digest here changes, the approval no longer applies.
+schema_version: catalog-v1
+models:
+  - id: phi4-mini
+    pinned_digest: 78fad5d182a7c33065e153a5f8ba210754207ba9d91973f57dffa7f487363753
+    source:
+      uri: https://registry.ollama.ai/v2/library/phi4-mini/manifests/latest
+      revision: 78fad5d182a7c33065e153a5f8ba210754207ba9d91973f57dffa7f487363753
+    runtime_tag: phi4-mini:latest
+    family: phi4-mini
+    license_review:
+      status: unreviewed
+      identifier: MIT
+      reference:
+        uri: https://huggingface.co/microsoft/Phi-4-mini-instruct/blob/main/LICENSE
+    quantization: Q4_K_M
+    capability_benchmark:
+      - task: reason
+        provenance: unknown
+      - task: qa
+        provenance: unknown
+    size_bytes: 2491876774
+    memory_bytes: 4294967296
+    platforms:
+      - macos-arm64
+      - windows-x86_64
+    verification: unverified
+  - id: llama32-3b
+    pinned_digest: a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72
+    source:
+      uri: https://registry.ollama.ai/v2/library/llama3.2/manifests/3b
+      revision: a80c4f17acd55265feec403c7aef86be0c25983ab279d83f3bcd3abbcb5b8b72
+    runtime_tag: llama3.2:3b
+    family: llama3.2
+    license_review:
+      status: unreviewed
+      identifier: Llama-3.2-Community-License
+      reference:
+        uri: https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct/blob/main/LICENSE.txt
+    quantization: Q4_K_M
+    capability_benchmark:
+      - task: summarise
+        provenance: unknown
+      - task: extract
+        provenance: unknown
+      - task: classify
+        provenance: unknown
+    size_bytes: 2019393189
+    memory_bytes: 3221225472
+    platforms:
+      - macos-arm64
+      - windows-x86_64
+    verification: unverified
+  - id: gemma3-4b
+    pinned_digest: 68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7
+    source:
+      uri: https://registry.ollama.ai/v2/library/gemma3/manifests/4b
+      revision: 68ceab7e468a31c988b44d5a4984a0e21f58c4f7158c6ce29c1804babac38df7
+    runtime_tag: gemma3:4b
+    family: gemma3
+    license_review:
+      status: unreviewed
+      identifier: Gemma-Terms-of-Use
+      reference:
+        uri: https://ai.google.dev/gemma/terms
+    quantization: Q4_K_M
+    capability_benchmark:
+      - task: summarise
+        provenance: unknown
+      - task: format
+        provenance: unknown
+    size_bytes: 3350272403
+    memory_bytes: 5368709120
+    platforms:
+      - macos-arm64
+      - windows-x86_64
+    verification: unverified
+  - id: gemma3-1b
+    pinned_digest: 97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c
+    source:
+      uri: https://registry.ollama.ai/v2/library/gemma3/manifests/1b
+      revision: 97558784bdc9175075a72655bf360b15da17df6b3b9e5182af9f8c0c8e58ba7c
+    runtime_tag: gemma3:1b
+    family: gemma3
+    license_review:
+      status: unreviewed
+      identifier: Gemma-Terms-of-Use
+      reference:
+        uri: https://ai.google.dev/gemma/terms
+    quantization: Q4_K_M
+    capability_benchmark:
+      - task: classify
+        provenance: unknown
+    size_bytes: 806067407
+    memory_bytes: 2147483648
+    platforms:
+      - macos-arm64
+      - windows-x86_64
+    verification: unverified

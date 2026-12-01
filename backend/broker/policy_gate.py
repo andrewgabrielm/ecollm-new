@@ -50,6 +50,8 @@ class PolicyCheck:
     options: GenerationOptions
     task: TaskCategory | None
     remaining_seconds: float
+    # Tasks the owner explicitly chose to send to cloud first for this request.
+    owner_cloud_preferred: tuple[TaskCategory, ...] = ()
 
 
 class CloudProposal(ContractModel):
@@ -271,8 +273,17 @@ class PolicyGate:
                 check.mode == ExecutionMode.CLOUD_ONLY
             ):
                 raise PolicyViolation()
+            # An explicit owner per-task choice authorizes CLOUD_PREFERRED for
+            # that task only, the way the cloud-only mode authorizes itself.
+            # Hard blocks, mode, key and approval checks all still apply.
+            owner_preferred = (
+                reason == CloudFallbackReason.CLOUD_PREFERRED
+                and check.task is not None
+                and check.task in check.owner_cloud_preferred
+            )
             if (
                 reason != CloudFallbackReason.CLOUD_ONLY
+                and not owner_preferred
                 and reason not in self._policy.allowed_fallback_reasons
             ):
                 raise PolicyViolation()
@@ -283,6 +294,7 @@ class PolicyGate:
                 raise PolicyViolation()
             if (
                 reason == CloudFallbackReason.CLOUD_PREFERRED
+                and not owner_preferred
                 and check.task not in self._policy.cloud_preferred_categories
             ):
                 raise PolicyViolation()

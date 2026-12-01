@@ -398,7 +398,9 @@ def test_cloud_ineligibility_never_proposes(failure: str, monkeypatch: pytest.Mo
             else:
                 broker.dispatcher.gate.set_policy(PolicyConfig(allowed_fallback_reasons=()))
             response = await http.post("/api/chat", json=cloud_body())
-            assert response.status_code == (403 if failure == "missing_key" else 502)
+            # A keyless destination is unusable, so the honest outcome is the
+            # local failure that prompted fallback (502), not "policy blocked".
+            assert response.status_code == 502
             assert broker.pending_count == 0 and broker.test_call_counts["mock-cloud"] == 0
             assert_clean(broker)
 
@@ -577,6 +579,22 @@ def test_cors_openapi_security_schema_and_no_secrets() -> None:
                 "/api/cloud/{model_id}/models",
                 "/api/conversations",
                 "/api/conversations/{conversation_id}",
+                "/api/auth/register",
+                "/api/auth/login",
+                "/api/auth/logout",
+                "/api/auth/me",
+                "/api/auth/password",
+                "/api/auth/state",
+                "/api/models",
+                "/api/models/{model_id}/plan",
+                "/api/models/{model_id}/install",
+                "/api/models/{model_id}/license",
+                "/api/models/benchmark",
+                "/api/chat/cancel",
+                "/api/cloud/{model_id}/test",
+                "/api/auth/status",
+                "/api/conversations-unclaimed",
+                "/api/conversations-unclaimed/claim",
             }
             assert schema["paths"]["/api/chat"]["post"]["security"]
             assert schema["paths"]["/api/chat/{request_id}/approval"]["post"]["security"]
@@ -672,6 +690,9 @@ def test_preferences_api_get_and_put() -> None:
             assert response.status_code == 200
             prefs = response.json()
             assert prefs["exact_cache_enabled"] is True
+            # Preferences are per account and take effect on that account's
+            # next request, not by mutating a global broker profile.
+            await http.post("/api/chat", json={"prompt": "A fixed question"})
             assert broker.preferences.exact_cache_enabled is True
             assert broker.extensions.cache_enabled is True
 

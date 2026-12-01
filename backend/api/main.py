@@ -11,8 +11,10 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
+from backend.api.model_routes import model_router
 from backend.api.routes import router, safe_invalid_request
 from backend.api.security import ApiSettings, LocalApiBoundary
+from backend.broker.lightgbm_router import LightGBMRouter
 from backend.broker.orchestrator import (
     ChatOrchestrator,
     attach_cloud_destination,
@@ -22,6 +24,9 @@ from backend.broker.orchestrator import (
 from backend.cache.exact_cache import ExactCache
 from backend.config.loader import load_settings
 from backend.profiles.profile_store import ProfileStore
+from backend.model_management.candidates import effective_catalog
+from backend.storage.auth import AuthStore
+from backend.storage.cloud_credentials import CloudCredentialStore
 from backend.storage.cloud_destinations import CloudDestinationStore
 from backend.storage.connection import LocalDatabase
 from backend.storage.conversations import ConversationStore
@@ -42,21 +47,28 @@ def create_app(
             {**settings.model_dump(warnings=False), "write_token": settings.write_token}
         )
     )
+    if db is None:
+        db = LocalDatabase()
+        db.migrate()
+    profile_store = ProfileStore(db)
+    cache = ExactCache(db)
+    telemetry_store = TelemetryStore(db)
+    conversation_store = ConversationStore(db)
+    destination_store = CloudDestinationStore(db)
+    auth_store = AuthStore(db)
+    credential_store = CloudCredentialStore(db)
+
+    router_root = Path(__file__).resolve().parents[2] / "var" / "routers"
+    learned_router = LightGBMRouter.from_root(router_root)
     real_requested = broker is None and not load_settings(environment).mock_mode
     if broker is None and not real_requested:
-        broker = build_mock_broker()
+        broker = build_mock_broker(router=learned_router)
+    if broker is not None:
+        if cache is not None and broker._cache is None:
+            broker._cache = cache
+        if profile_store is not None:
+            broker.update_preferences(profile_store.load())
     service = broker
-    profile_store: ProfileStore | None = None
-    cache: ExactCache | None = None
-    telemetry_store: TelemetryStore | None = None
-    conversation_store: ConversationStore | None = None
-    destination_store: CloudDestinationStore | None = None
-    if db is not None:
-        profile_store = ProfileStore(db)
-        cache = ExactCache(db)
-        telemetry_store = TelemetryStore(db)
-        conversation_store = ConversationStore(db)
-        destination_store = CloudDestinationStore(db)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -65,9 +77,15 @@ def create_app(
             source = environ if environment is None else environment
             store = Path(source["MODEL_STORE"]).expanduser() if source.get("MODEL_STORE") else None
             active = await build_real_broker(
+                catalog=effective_catalog(db),
                 endpoint=source.get("OLLAMA_ENDPOINT") or "http://127.0.0.1:11434",
                 model_store=store,
             )
+            active._router = learned_router
+            if cache is not None and active._cache is None:
+                active._cache = cache
+            if profile_store is not None:
+                active.update_preferences(profile_store.load())
             app.state.broker = active
         # Owner-added destinations are reattached here so they survive a restart;
         # each row is re-validated by the store before it is wired.
@@ -75,6 +93,23 @@ def create_app(
             for saved in destination_store.list():
                 try:
                     attach_cloud_destination(active, saved)
+                except ValueError:
+                    continue
+        # Restore each destination's chosen model and any key the owner chose
+        # to remember (decrypted from the OS user secret store).
+        if active is not None:
+            stored = credential_store.settings()
+            for model_id, provider in active.cloud_providers().items():
+                saved = stored.get(model_id)
+                if saved is None:
+                    continue
+                try:
+                    if saved.runtime_model:
+                        provider.set_runtime_model(saved.runtime_model)
+                    if saved.key_remembered:
+                        key = credential_store.load_key(model_id)
+                        if key:
+                            provider.set_api_key(key, source="stored")
                 except ValueError:
                     continue
         try:
@@ -101,7 +136,11 @@ def create_app(
     app.state.telemetry = telemetry_store
     app.state.conversations = conversation_store
     app.state.cloud_destinations = destination_store
+    app.state.auth = auth_store
+    app.state.cloud_credentials = credential_store
+    app.state.database = db
     app.include_router(router)
+    app.include_router(model_router)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -116,7 +155,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(security.origins),
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", "X-Local-Token"],
         allow_credentials=False,
     )
