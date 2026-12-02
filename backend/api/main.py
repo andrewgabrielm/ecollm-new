@@ -11,6 +11,7 @@ from starlette.exceptions import HTTPException
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 
+from backend.paths import data_root
 from backend.api.model_routes import model_router
 from backend.api.routes import router, safe_invalid_request
 from backend.api.security import ApiSettings, LocalApiBoundary
@@ -59,7 +60,7 @@ def create_app(
     auth_store = AuthStore(db)
     credential_store = CloudCredentialStore(db)
 
-    router_root = Path(__file__).resolve().parents[2] / "var" / "routers"
+    router_root = data_root() / "routers"
     learned_router = LightGBMRouter.from_root(router_root)
     real_requested = broker is None and not load_settings(environment).mock_mode
     if broker is None and not real_requested:

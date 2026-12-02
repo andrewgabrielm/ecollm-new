@@ -20,6 +20,11 @@ dependencies = [
 privacy-model = [
     "en-core-web-sm",
 ]
+# Desktop packaging only; not needed for development or tests.
+desktop = [
+  "pywebview==5.4",
+  "pyinstaller==6.16.0",
+]
 
 [dependency-groups]
 dev = [

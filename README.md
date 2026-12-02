@@ -72,6 +72,23 @@ waits for each, and opens the browser. `stop.cmd` stops both (Ollama keeps runni
 It works even though PowerShell scripts are disabled on the machine, and it uses the
 root `.venv` when present.
 
+**Desktop app (branch `desktop-app`, experimental):** the same broker and UI in one
+native window, with no Vite or Node at runtime.
+
+- Run from source: `python -m desktop` (add `--mock` for synthetic models). It needs
+  `pywebview` and a built UI (`cd frontend && npm run build`).
+- Build an executable: `desktop\build.cmd` → `dist\ecolm\ecolm.exe`. It needs the root
+  `.venv` with the `desktop` extra:
+  `uv venv --python 3.11 .venv && uv sync --locked --extra privacy-model --extra desktop`.
+- Data lives in `%LOCALAPPDATA%\ecolm\` instead of `var\`. On first run from source,
+  the existing `var\broker.sqlite3` and trained routers are **copied** (never moved).
+  A built exe can do the same with `--import-from C:\path\to\repo\var`.
+- The app picks a free loopback port on each launch. It adds the write token only to
+  same-origin requests, server-side, so the token never reaches the page. Only one
+  copy runs at a time.
+- Ollama is still a separate install. Without it the app opens and reports that no
+  local models are available.
+
 **Windows by hand** (two PowerShell windows):
 
 ```powershell

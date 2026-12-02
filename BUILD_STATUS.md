@@ -448,3 +448,11 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
 - Policy authorization, guarded dispatch, pure ranking, full mock request handling/local cascade, protected API routes, actual OpenAPI and minimal React UI now exist. Real-runtime wiring/hardware probes, lifecycle operations and ML/cache/persistence behavior remain later-step work. A digest-valid structural payload without the sanitizer issuance seal remains untrusted.
 - Step 06 runtime reconciliation was tested with supplied synthetic inventories, not a real runtime. Real inference/quality/speed/hardware behavior is unverified. Unknowns remain explicit; the default latency reference clips all default fixture latencies equally and is a documented configurable ranking hypothesis.
 - Owner API/Vite startup is reported and live read-only API/proxy health verified. The full owner chat/approval/expiry walkthrough remains pending. Actual mock in-process HTTP/browser tests and screenshots passed; they do not establish real-model quality, hardware performance or trained NER accuracy. Preserve the safe error boundary when adding routes: raw Pydantic `.errors()`/`.json()` may include input despite safe string representations.
+
+## Desktop packaging (branch `desktop-app`, 2026-12-02)
+
+- Added `backend/paths.py` (`ECOLM_DATA_DIR`, default `var/`), `desktop/` shell (pywebview window, same-origin token injection, static UI with CSP, single-instance mutex, copy-only import of `var/`), PyInstaller spec and `desktop\build.cmd`.
+- Observed (mock, headless `python -m desktop.app --mock --no-window`, temp data dir): UI 200 with CSP, SPA fallback 200, `/api/health` mode=mock, same-origin write 200, origin-less / foreign-origin writes 403, `..` traversal served index only.
+- New tests `tests/desktop_shell/test_shell.py`: 7/7 via the stand-in runner (pytest not installed).
+- Regression check, stand-in runner, branch vs `main`: identical results; the same 12 tests fail on both (runner limitations / missing `.venv`).
+- NOT_RUN: native pywebview window, PyInstaller build, `uv.lock` update for the `desktop` extra. All three are blocked because `uv`, Python 3.11 and the root `.venv` are absent; installing them needs owner approval.
