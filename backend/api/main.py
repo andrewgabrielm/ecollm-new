@@ -27,6 +27,7 @@ from backend.profiles.profile_store import ProfileStore
 from backend.model_management.candidates import effective_catalog
 from backend.storage.auth import AuthStore
 from backend.storage.cloud_credentials import CloudCredentialStore
+from backend.storage.mask_terms import MaskTermStore
 from backend.storage.cloud_destinations import CloudDestinationStore
 from backend.storage.connection import LocalDatabase
 from backend.storage.conversations import ConversationStore
@@ -139,6 +140,7 @@ def create_app(
     app.state.auth = auth_store
     app.state.cloud_credentials = credential_store
     app.state.database = db
+    app.state.mask_terms = MaskTermStore(db)
     app.include_router(router)
     app.include_router(model_router)
 

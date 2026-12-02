@@ -1549,3 +1549,21 @@ button.small {
     padding: 16px;
   }
 }
+
+/* ---- Always-mask words ---- */
+.mask-terms {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid #e3e9e5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 560px;
+}
+.mask-terms textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid #cfd8d3;
+  border-radius: 8px;
+  resize: vertical;
+}

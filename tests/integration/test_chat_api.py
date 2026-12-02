@@ -595,6 +595,7 @@ def test_cors_openapi_security_schema_and_no_secrets() -> None:
                 "/api/auth/status",
                 "/api/conversations-unclaimed",
                 "/api/conversations-unclaimed/claim",
+                "/api/privacy/terms",
             }
             assert schema["paths"]["/api/chat"]["post"]["security"]
             assert schema["paths"]["/api/chat/{request_id}/approval"]["post"]["security"]

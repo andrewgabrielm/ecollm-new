@@ -15,6 +15,8 @@ from backend.api.schemas import (
     AuthStatusResponse,
     AuthUserResponse,
     ChatCancelResponse,
+    MaskTermsResponse,
+    MaskTermsUpdate,
     CloudTestResult,
     TaskModelChoice,
     UnclaimedConversationsResponse,
@@ -61,7 +63,9 @@ from backend.storage.auth import (
     SessionRecord,
     WorkspaceState,
 )
+from backend.privacy.custom_terms import CustomTermError
 from backend.storage.cloud_credentials import CloudCredentialStore, remember_supported
+from backend.storage.mask_terms import MaskTermStore
 from backend.storage.cloud_destinations import CloudDestinationStore
 from backend.storage.connection import StorageError
 from backend.storage.conversations import ConversationStore, SavedMessage
@@ -106,6 +110,16 @@ def _user_preferences(request: Request, session: SessionRecord) -> PreferencePro
     if store is None:
         return _broker(request).preferences
     return cast(PreferenceProfile, store.load(_profile_id(session)))
+
+
+def _mask_terms(request: Request) -> MaskTermStore | None:
+    store = getattr(request.app.state, "mask_terms", None)
+    return store if isinstance(store, MaskTermStore) else None
+
+
+def _terms_for(request: Request, session: SessionRecord) -> tuple[str, ...]:
+    store = _mask_terms(request)
+    return store.load(session.user_id) if store is not None else ()
 
 
 def _running(request: Request) -> dict[UUID, set[asyncio.Task[Any]]]:
@@ -155,7 +169,11 @@ async def chat(
     broker = _broker(request)
     preferences = _user_preferences(request, session)
     bucket = _running(request).setdefault(session.user_id, set())
-    task = asyncio.create_task(broker.chat(body, preferences=preferences))
+    task = asyncio.create_task(
+        broker.chat(
+            body, preferences=preferences, mask_terms=_terms_for(request, session)
+        )
+    )
     bucket.add(task)
     try:
         outcome = await task
@@ -971,3 +989,36 @@ async def claim_conversations(
     if store is None or not _is_owner(request, session):
         return UnclaimedConversationsResponse(count=0)
     return UnclaimedConversationsResponse(count=store.claim_unowned(session.user_id))
+
+
+@router.get("/privacy/terms", response_model=MaskTermsResponse)
+async def get_mask_terms(
+    request: Request,
+    session: Annotated[SessionRecord, Depends(_require_session)],
+) -> MaskTermsResponse:
+    store = _mask_terms(request)
+    return MaskTermsResponse(
+        terms=store.load(session.user_id) if store is not None else (),
+        persisted=bool(store is not None and store.persisted),
+    )
+
+
+@router.put("/privacy/terms", response_model=MaskTermsResponse)
+async def put_mask_terms(
+    body: MaskTermsUpdate,
+    request: Request,
+    session: Annotated[SessionRecord, Depends(_require_session)],
+    _token: Annotated[str | None, Security(write_key)] = None,
+) -> JSONResponse:
+    store = _mask_terms(request)
+    if store is None:
+        return _render(ErrorResponse(request_id=uuid4(), error_code=ErrorCode.UNAVAILABLE))
+    try:
+        saved = store.save(session.user_id, list(body.terms))
+    except CustomTermError:
+        # Never echo the rejected term back.
+        return _render(ErrorResponse(request_id=uuid4(), error_code=ErrorCode.INVALID_REQUEST))
+    return JSONResponse(
+        MaskTermsResponse(terms=saved, persisted=store.persisted).model_dump(mode="json")
+    )
+

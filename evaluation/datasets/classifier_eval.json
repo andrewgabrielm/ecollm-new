@@ -1,0 +1,550 @@
+{
+ "schema_version": "classifier-eval-v1",
+ "note": "Invented, hand-labelled messages written the way people type. Used to TUNE the task classifier (so its accuracy here is optimistic). No real data.",
+ "cases": [
+  {
+   "text": "What is the capital of France?",
+   "task": "qa"
+  },
+  {
+   "text": "who wrote pride and prejudice",
+   "task": "qa"
+  },
+  {
+   "text": "How tall is Mount Everest?",
+   "task": "qa"
+  },
+  {
+   "text": "What does HTTP stand for?",
+   "task": "qa"
+  },
+  {
+   "text": "When did the Second World War end?",
+   "task": "qa"
+  },
+  {
+   "text": "What's a good name for a cat?",
+   "task": "qa"
+  },
+  {
+   "text": "Tell me a fun fact about octopuses",
+   "task": "qa"
+  },
+  {
+   "text": "Generate an essay on world war 2",
+   "task": "qa"
+  },
+  {
+   "text": "Write a short poem about autumn",
+   "task": "qa"
+  },
+  {
+   "text": "Draft an email to my landlord asking to fix the heater",
+   "task": "qa"
+  },
+  {
+   "text": "Give me three ideas for a birthday party",
+   "task": "qa"
+  },
+  {
+   "text": "What is the difference between a virus and bacteria?",
+   "task": "qa"
+  },
+  {
+   "text": "how do i make pancakes",
+   "task": "qa"
+  },
+  {
+   "text": "Explain photosynthesis simply",
+   "task": "qa"
+  },
+  {
+   "text": "Can you recommend a good sci-fi book?",
+   "task": "qa"
+  },
+  {
+   "text": "What day is it today?",
+   "task": "qa"
+  },
+  {
+   "text": "Translate 'good morning' into Spanish",
+   "task": "qa"
+  },
+  {
+   "text": "what's the boiling point of water in fahrenheit",
+   "task": "qa"
+  },
+  {
+   "text": "Write a Python function that reverses a list",
+   "task": "code"
+  },
+  {
+   "text": "Why does my Python function crash with IndexError?",
+   "task": "code"
+  },
+  {
+   "text": "fix: x = [1,2",
+   "task": "code"
+  },
+  {
+   "text": "I get TypeError: 'NoneType' object is not subscriptable, what's wrong?",
+   "task": "code"
+  },
+  {
+   "text": "How do I read a CSV file in pandas?",
+   "task": "code"
+  },
+  {
+   "text": "What does `git rebase -i` do?",
+   "task": "code"
+  },
+  {
+   "text": "Convert this loop to a list comprehension: for x in xs: out.append(x*2)",
+   "task": "code"
+  },
+  {
+   "text": "def add(a, b): return a - b  -- why is this wrong?",
+   "task": "code"
+  },
+  {
+   "text": "Write a SQL query to count orders per customer",
+   "task": "code"
+  },
+  {
+   "text": "regex to match an email address",
+   "task": "code"
+  },
+  {
+   "text": "How do I center a div in CSS?",
+   "task": "code"
+  },
+  {
+   "text": "My React component re-renders forever, help",
+   "task": "code"
+  },
+  {
+   "text": "Explain what this bash script does: for f in *.txt; do wc -l $f; done",
+   "task": "code"
+  },
+  {
+   "text": "Getting a segmentation fault in my C program when I free memory twice",
+   "task": "code"
+  },
+  {
+   "text": "How can I make this API call async in JavaScript?",
+   "task": "code"
+  },
+  {
+   "text": "Write unit tests for a function that checks if a number is prime",
+   "task": "code"
+  },
+  {
+   "text": "Refactor this class to use dependency injection",
+   "task": "code"
+  },
+  {
+   "text": "what is the time complexity of quicksort",
+   "task": "code"
+  },
+  {
+   "text": "Summarise what this code does: ```def f(n): return n*2```",
+   "task": "code"
+  },
+  {
+   "text": "There's a stack trace pointing at line 42 of main.py, what causes KeyError?",
+   "task": "code"
+  },
+  {
+   "text": "how to install numpy with pip",
+   "task": "code"
+  },
+  {
+   "text": "Implement binary search in Java",
+   "task": "code"
+  },
+  {
+   "text": "Summarise this paragraph: The council met on Tuesday to discuss the new park.",
+   "task": "summarise"
+  },
+  {
+   "text": "tl;dr this: the meeting covered budget, hiring and the office move",
+   "task": "summarise"
+  },
+  {
+   "text": "Give me the key points of the following article",
+   "task": "summarise"
+  },
+  {
+   "text": "Sum up our conversation so far",
+   "task": "summarise"
+  },
+  {
+   "text": "Condense this into one sentence: rivers carry water from mountains to the sea",
+   "task": "summarise"
+  },
+  {
+   "text": "Can you shorten this text for me?",
+   "task": "summarise"
+  },
+  {
+   "text": "What are the main takeaways from this report?",
+   "task": "summarise"
+  },
+  {
+   "text": "Recap the plot of this chapter in a few lines",
+   "task": "summarise"
+  },
+  {
+   "text": "Summarize what we discussed",
+   "task": "summarise"
+  },
+  {
+   "text": "Give me a brief overview of this email thread",
+   "task": "summarise"
+  },
+  {
+   "text": "Extract all the dates from this text: we met on 3 May and again on 9 June",
+   "task": "extract"
+  },
+  {
+   "text": "List every name mentioned in this paragraph",
+   "task": "extract"
+  },
+  {
+   "text": "Pull out the prices from this receipt",
+   "task": "extract"
+  },
+  {
+   "text": "Which cities are mentioned in the following text?",
+   "task": "extract"
+  },
+  {
+   "text": "Find all the email addresses in this list",
+   "task": "extract"
+  },
+  {
+   "text": "Get the invoice number and total from this message",
+   "task": "extract"
+  },
+  {
+   "text": "What are the action items in these meeting notes?",
+   "task": "extract"
+  },
+  {
+   "text": "Pick out the ingredients from this recipe",
+   "task": "extract"
+  },
+  {
+   "text": "Extract the key fields from this invented form",
+   "task": "extract"
+  },
+  {
+   "text": "From this text, list the product names and quantities",
+   "task": "extract"
+  },
+  {
+   "text": "Is this review positive or negative: the food was cold and late",
+   "task": "classify"
+  },
+  {
+   "text": "Classify this ticket as bug, feature or question",
+   "task": "classify"
+  },
+  {
+   "text": "What is the sentiment of this tweet?",
+   "task": "classify"
+  },
+  {
+   "text": "Categorise these expenses into food, travel or other",
+   "task": "classify"
+  },
+  {
+   "text": "Is this email spam?",
+   "task": "classify"
+  },
+  {
+   "text": "Label each sentence as fact or opinion",
+   "task": "classify"
+  },
+  {
+   "text": "Which category does this news headline belong to: sports, politics or tech?",
+   "task": "classify"
+  },
+  {
+   "text": "Tag this message with the right department",
+   "task": "classify"
+  },
+  {
+   "text": "Is the tone of this message angry, neutral or happy?",
+   "task": "classify"
+  },
+  {
+   "text": "Choose one of: urgent, normal, low for this request",
+   "task": "classify"
+  },
+  {
+   "text": "If a train leaves at 3pm going 60 mph, when does it cover 150 miles?",
+   "task": "reason"
+  },
+  {
+   "text": "Solve 2x + 3 = 11",
+   "task": "reason"
+  },
+  {
+   "text": "What is 17 times 23?",
+   "task": "reason"
+  },
+  {
+   "text": "Prove that the square root of 2 is irrational",
+   "task": "reason"
+  },
+  {
+   "text": "Think step by step: Alice is older than Bob, Bob is older than Carol. Who is youngest?",
+   "task": "reason"
+  },
+  {
+   "text": "Calculate the compound interest on 1000 at 5% for 3 years",
+   "task": "reason"
+  },
+  {
+   "text": "Which is heavier, a kilo of feathers or a kilo of steel, and why?",
+   "task": "reason"
+  },
+  {
+   "text": "Compare the pros and cons of renting versus buying",
+   "task": "reason"
+  },
+  {
+   "text": "Why is the sky blue?",
+   "task": "reason"
+  },
+  {
+   "text": "How many days are there between March 3 and April 20?",
+   "task": "reason"
+  },
+  {
+   "text": "A bat and ball cost 1.10 total, the bat costs 1 more than the ball. How much is the ball?",
+   "task": "reason"
+  },
+  {
+   "text": "What is 15% of 240?",
+   "task": "reason"
+  },
+  {
+   "text": "Should I take the job with higher pay or the one closer to home? Weigh it up",
+   "task": "reason"
+  },
+  {
+   "text": "Work out how many tiles I need for a 3m by 4m floor with 30cm tiles",
+   "task": "reason"
+  },
+  {
+   "text": "Return the answer as JSON with fields name and age",
+   "task": "format"
+  },
+  {
+   "text": "Give me three bullet points about exercise",
+   "task": "format"
+  },
+  {
+   "text": "Make a table of the planets and their moons",
+   "task": "format"
+  },
+  {
+   "text": "Format this list as CSV: apples 3, pears 5",
+   "task": "format"
+  },
+  {
+   "text": "Respond in valid JSON only",
+   "task": "format"
+  },
+  {
+   "text": "Put these steps into a numbered list",
+   "task": "format"
+  },
+  {
+   "text": "Convert this to YAML: name: x, size: 3",
+   "task": "format"
+  },
+  {
+   "text": "Answer in exactly 5 bullets",
+   "task": "format"
+  },
+  {
+   "text": "Output a markdown table comparing cats and dogs",
+   "task": "format"
+  },
+  {
+   "text": "Rewrite this as a bulleted list",
+   "task": "format"
+  },
+  {
+   "text": "Who painted the Mona Lisa?",
+   "task": "qa"
+  },
+  {
+   "text": "What is the population of Japan?",
+   "task": "qa"
+  },
+  {
+   "text": "Suggest a name for my bakery",
+   "task": "qa"
+  },
+  {
+   "text": "Write a thank-you note to my teacher",
+   "task": "qa"
+  },
+  {
+   "text": "What causes earthquakes?",
+   "task": "qa"
+  },
+  {
+   "text": "Tell me a joke about penguins",
+   "task": "qa"
+  },
+  {
+   "text": "Is it safe to eat raw cookie dough?",
+   "task": "qa"
+  },
+  {
+   "text": "How does a refrigerator keep things cold?",
+   "task": "qa"
+  },
+  {
+   "text": "My code throws NullPointerException on startup",
+   "task": "code"
+  },
+  {
+   "text": "Write a bash one-liner to count lines in all .log files",
+   "task": "code"
+  },
+  {
+   "text": "What's the difference between let and const in JS?",
+   "task": "code"
+  },
+  {
+   "text": "Can you review this function for bugs: def mean(xs): return sum(xs)/len(xs)",
+   "task": "code"
+  },
+  {
+   "text": "How do I merge two dictionaries in Python?",
+   "task": "code"
+  },
+  {
+   "text": "Why won't my docker container start?",
+   "task": "code"
+  },
+  {
+   "text": "Create a REST endpoint in Flask that returns the current time",
+   "task": "code"
+  },
+  {
+   "text": "Optimise this SQL: SELECT * FROM orders WHERE YEAR(created) = 2025",
+   "task": "code"
+  },
+  {
+   "text": "Give me a quick summary of this news story",
+   "task": "summarise"
+  },
+  {
+   "text": "Boil this down to two sentences: the project slipped because of supplier delays",
+   "task": "summarise"
+  },
+  {
+   "text": "What's the gist of this letter?",
+   "task": "summarise"
+  },
+  {
+   "text": "Summarise the discussion above in three lines",
+   "task": "summarise"
+  },
+  {
+   "text": "Briefly, what is this document about?",
+   "task": "summarise"
+  },
+  {
+   "text": "List all the phone numbers in this note",
+   "task": "extract"
+  },
+  {
+   "text": "Which companies are named in this paragraph?",
+   "task": "extract"
+  },
+  {
+   "text": "Grab the order ID and delivery date from this email",
+   "task": "extract"
+  },
+  {
+   "text": "Pull the deadlines out of these meeting minutes",
+   "task": "extract"
+  },
+  {
+   "text": "Identify every location mentioned in the story",
+   "task": "extract"
+  },
+  {
+   "text": "Is this sentence sarcastic?",
+   "task": "classify"
+  },
+  {
+   "text": "Sort these support emails into billing, technical or other",
+   "task": "classify"
+  },
+  {
+   "text": "Would you call this review positive, negative or mixed?",
+   "task": "classify"
+  },
+  {
+   "text": "Rate the urgency of this ticket as high, medium or low",
+   "task": "classify"
+  },
+  {
+   "text": "Detect the language of this sentence: bonjour tout le monde",
+   "task": "classify"
+  },
+  {
+   "text": "What is 345 divided by 15?",
+   "task": "reason"
+  },
+  {
+   "text": "If I save 200 a month, how long until I have 5000?",
+   "task": "reason"
+  },
+  {
+   "text": "Which is cheaper per litre: 2 litres for 3.50 or 3 litres for 5.00?",
+   "task": "reason"
+  },
+  {
+   "text": "Figure out the next number: 2, 4, 8, 16, ?",
+   "task": "reason"
+  },
+  {
+   "text": "Explain why ice floats on water",
+   "task": "reason"
+  },
+  {
+   "text": "Is it better to pay off debt or invest? Reason it through",
+   "task": "reason"
+  },
+  {
+   "text": "Give the answer as a JSON array of strings",
+   "task": "format"
+  },
+  {
+   "text": "Turn these notes into a numbered list",
+   "task": "format"
+  },
+  {
+   "text": "Show the results in a two-column table",
+   "task": "format"
+  },
+  {
+   "text": "Reply only with YAML",
+   "task": "format"
+  },
+  {
+   "text": "Rewrite this paragraph as bullet points",
+   "task": "format"
+  }
+ ]
+}

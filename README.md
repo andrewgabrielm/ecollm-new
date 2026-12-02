@@ -65,7 +65,14 @@ MOCK_MODE=0 make app-start
 Open **<http://127.0.0.1:5173>**. The first time, you create the first account; it
 becomes the **device owner** (see [Accounts](#accounts)).
 
-**Windows without `make`** (two PowerShell windows):
+**Windows, one click:** double-click `start.cmd` in the project folder (or run
+`start.cmd -Mock` for synthetic models). It clears a stale lock from a previous crash,
+starts Ollama if it isn't running, opens the backend and the UI in their own windows,
+waits for each, and opens the browser. `stop.cmd` stops both (Ollama keeps running).
+It works even though PowerShell scripts are disabled on the machine, and it uses the
+root `.venv` when present.
+
+**Windows by hand** (two PowerShell windows):
 
 ```powershell
 # window 1: backend (leave out the MOCK_MODE line for mock models)
@@ -258,9 +265,18 @@ switched off because, with the small spaCy model, they tag ordinary vocabulary �
 read "Generate" as a person's name and "France" as a location, which replaced the words
 the model needed and made it refuse to answer.
 
-**The trade-off this makes:** a person's name typed into a prompt is not masked, so it
-reaches an authorized cloud provider as written. The entity list is a single tuple in
-`backend/privacy/analyzer.py` and is deliberately not reachable from the browser.
+**The trade-off this makes:** a person's name typed into a prompt is not masked unless
+you list it (below), so otherwise it reaches an authorized cloud provider as written. The
+entity list is a single tuple in `backend/privacy/analyzer.py` and is deliberately not
+reachable from the browser.
+
+**Always mask these words** (Settings → Privacy & storage, per account): names, companies,
+project names or anything else you list are matched as whole words, ignoring capitals, and
+masked exactly like detected identifiers — before any local or cloud model sees them,
+including the cloud-approval preview. The list is encrypted with Windows DPAPI before it
+is stored (memory-only on other platforms). Small models sometimes write their own
+stand-in (for example "[Recipient's Name]") instead of repeating the placeholder; the word
+still never reaches the model, but then it cannot be put back into the answer.
 
 ### Cloud providers (optional, off by default)
 
@@ -366,6 +382,9 @@ interactive: `profile-hardware`, `catalog-status`, `model-install`, `real-smoke`
 
 These are real and currently true. None of them fail silently.
 
+- **Task detection is keyword rules.** `make eval-classifier` reports accuracy on three
+  invented sets; on messages it was not tuned on it is about 76% (the old rules: 39%).
+  Set the task hint when it guesses wrong.
 - **Routing uses declared tasks, not measured quality.** No quality benchmark has been
   run, so the router picks the model whose catalog entry declares the task. *Measure
   speed* records speed only. Pin a model per task in Settings → Routing if you disagree.

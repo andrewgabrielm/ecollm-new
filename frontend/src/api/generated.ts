@@ -585,6 +585,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/privacy/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Mask Terms */
+        get: operations["get_mask_terms_api_privacy_terms_get"];
+        /** Put Mask Terms */
+        put: operations["put_mask_terms_api_privacy_terms_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/telemetry": {
         parameters: {
             query?: never;
@@ -1328,6 +1346,24 @@ export interface components {
             suggestion_reason?: string | null;
             /** Tasks */
             tasks: components["schemas"]["TaskCategory"][];
+        };
+        /** MaskTermsResponse */
+        MaskTermsResponse: {
+            /**
+             * Persisted
+             * @default false
+             */
+            persisted?: boolean;
+            /**
+             * Terms
+             * @default []
+             */
+            terms?: string[];
+        };
+        /** MaskTermsUpdate */
+        MaskTermsUpdate: {
+            /** Terms */
+            terms: string[];
         };
         /** MetricsResponse */
         MetricsResponse: {
@@ -2792,6 +2828,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PreferencesResponse"];
+                };
+            };
+        };
+    };
+    get_mask_terms_api_privacy_terms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaskTermsResponse"];
+                };
+            };
+        };
+    };
+    put_mask_terms_api_privacy_terms_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaskTermsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaskTermsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

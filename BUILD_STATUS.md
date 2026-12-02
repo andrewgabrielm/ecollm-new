@@ -315,6 +315,32 @@ Evidence (this Windows checkout, global Python 3.14, no pytest/.venv):
 - Real Ollama + Chrome, scratch DB (real DB verified unchanged): 4 consecutive prompts with switching general→coder→general, no false IP masking, Stop then next answer in 1.9 s, composer override, cloud-error → Cloud tab, on-device benchmark ~29–34 tok/s, owner creates guest, guest isolated, owner's conversation and mode restored on sign-in.
 - NOT_RUN: a real cloud provider call (no key), a real model download, pytest/mypy/ruff/Playwright via `make`.
 
+## Classifier accuracy and always-mask words (2026-12-02)
+
+**Classifier.** `backend/broker/classifier.py` now sums weighted keyword signals per task
+(ties keep the old precedence) instead of first-match-wins. Measured offline with
+`scripts/eval_classifier.py` (`make eval-classifier`), all sets invented:
+
+| Set | Old rules | New rules | Note |
+| --- | --- | --- | --- |
+| 300 benchmark tasks | 76.3% | 100% | |
+| 136 everyday messages (`classifier_eval.json`) | 47.9% | 100% | used for tuning: optimistic |
+| 33 held-out messages (`classifier_heldout.json`) | 39.4% | **75.8%** | written after tuning, never tuned against |
+
+The first held-out set (42 messages; new rules 64.3%, old 31.0%) was then used for tuning
+and folded into the tuning set. Remaining held-out misses include true ambiguity ("What
+do pandas eat?" → code) and option-style classification. `tests/test_classifier_accuracy.py`
+pins floors (benchmark ≥97%, tuning ≥95%, held-out ≥70%); all 23 pinned precedence cases pass.
+
+**Always-mask words.** Per-account list (`/api/privacy/terms`, Settings → Privacy & storage)
+masked as `CUSTOM_TERM` via `backend/privacy/custom_terms.py`; whole-word, case-insensitive,
+≤200 terms of 2–100 chars; DPAPI-encrypted in `user_mask_terms` (migration 11), memory-only
+off Windows. `tests/test_mask_terms.py` 4/4 (model input, restoration, cloud preview, telemetry,
+per-account isolation, validation without echo). Real Presidio + Ollama, scratch DB: listed
+names never reached the model; the 1.5B model wrote "[Recipient's Name]" instead of
+repeating the placeholder, so nothing was restored in that answer (privacy held; usability
+limitation). Frontend 79/79, build and Prettier clean.
+
 ## Manual execution requirements
 
 **Step 09 owner checkpoint (current).** Ollama must be running on 127.0.0.1:11434 (`brew services start ollama`, or `ollama serve` in another terminal). From the project root:

@@ -406,3 +406,16 @@ class ChatCancelResponse(ContractModel):
 
 class UnclaimedConversationsResponse(ContractModel):
     count: int = Field(ge=0, strict=True)
+
+
+class MaskTermsResponse(ContractModel):
+    # The account's own list, returned only to that signed-in account.
+    terms: tuple[StrictStr, ...] = Field(default=(), max_length=200, repr=False)
+    # False where no OS secret store exists: the list lasts until restart.
+    persisted: StrictBool = False
+
+
+class MaskTermsUpdate(ContractModel):
+    terms: tuple[Annotated[StrictStr, Field(max_length=200)], ...] = Field(
+        max_length=200, repr=False
+    )

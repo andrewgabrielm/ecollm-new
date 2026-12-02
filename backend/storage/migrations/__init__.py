@@ -237,4 +237,18 @@ MIGRATIONS = (
             "PRIMARY KEY (model_id))",
         ),
     ),
+    Migration(
+        version=11,
+        name="per_account_mask_terms",
+        statements=(
+            # Owner-chosen words to always mask. Encrypted with the OS per-user
+            # secret store before storage; never plaintext on disk.
+            "CREATE TABLE user_mask_terms ("
+            "user_id TEXT NOT NULL, "
+            "terms_blob BLOB NOT NULL, "
+            "updated_at REAL NOT NULL, "
+            "PRIMARY KEY (user_id), "
+            "FOREIGN KEY (user_id) REFERENCES users (user_id) ON DELETE CASCADE)",
+        ),
+    ),
 )

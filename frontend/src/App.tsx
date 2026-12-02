@@ -21,6 +21,7 @@ import { Markdown } from "./components/Markdown";
 import { CloudSettings } from "./components/CloudSettings";
 import { Dashboard } from "./components/Dashboard";
 import { AccountPanel } from "./components/AccountPanel";
+import { MaskTermsPanel } from "./components/MaskTermsPanel";
 import { ModelsPanel } from "./components/ModelsPanel";
 import { RoutingPanel } from "./components/RoutingPanel";
 import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
@@ -1020,6 +1021,7 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
               <>
                 <h3>Privacy &amp; storage</h3>
                 <Settings api={api} connection={connection} />
+                <MaskTermsPanel api={api} connection={connection} />
               </>
             ),
             analytics: <Dashboard api={api} connection={connection} />,

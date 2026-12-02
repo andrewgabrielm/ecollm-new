@@ -362,6 +362,13 @@ const authStatus = z
   .object({ registration_open: z.boolean(), has_users: z.boolean() })
   .strict();
 export type AuthStatus = z.infer<typeof authStatus>;
+const maskTerms = z
+  .object({
+    terms: z.array(z.string().min(1).max(200)).max(200),
+    persisted: z.boolean(),
+  })
+  .strict();
+export type MaskTerms = z.infer<typeof maskTerms>;
 const countResult = z
   .object({ count: z.number().int().nonnegative() })
   .strict();
@@ -525,6 +532,8 @@ export interface ChatApi {
     signal?: AbortSignal,
   ): Promise<ModelsOverview>;
   runBenchmark(signal?: AbortSignal): Promise<BenchmarkRun>;
+  getMaskTerms(signal?: AbortSignal): Promise<MaskTerms>;
+  saveMaskTerms(terms: string[], signal?: AbortSignal): Promise<MaskTerms>;
   setCloudModel(
     modelId: string,
     runtimeModel: string,
@@ -822,6 +831,22 @@ export function createClient(
         signal,
       );
     },
+    getMaskTerms: async (signal) =>
+      request(
+        "/api/privacy/terms",
+        "GET",
+        undefined,
+        parseOk(maskTerms),
+        signal,
+      ),
+    saveMaskTerms: async (terms, signal) =>
+      request(
+        "/api/privacy/terms",
+        "PUT",
+        { terms },
+        parseOk(maskTerms),
+        signal,
+      ),
     runBenchmark: async (signal) =>
       request(
         "/api/models/benchmark",

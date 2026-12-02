@@ -42,6 +42,7 @@ from backend.cache.key import exact_cache_key
 from backend.contracts import ErrorCode, ExecutionMode, TaskCategory
 from backend.model_management.registry import ModelRegistry, RosterLease
 from backend.privacy.analyzer import Analyzer
+from backend.privacy.custom_terms import CustomTermAnalyzer
 from backend.privacy.inspector import MASKED_WARNING, OutputInspector
 from backend.privacy.sanitized_payload import SanitizedPayload
 from backend.privacy.sanitizer import Sanitizer
@@ -240,7 +241,11 @@ class ChatOrchestrator:
         return None
 
     async def chat(
-        self, request: ChatRequest, *, preferences: PreferenceProfile | None = None
+        self,
+        request: ChatRequest,
+        *,
+        preferences: PreferenceProfile | None = None,
+        mask_terms: tuple[str, ...] = (),
     ) -> ChatOutcome:
         """Queue for a generation slot, then run with the caller's preferences."""
         refused = await self._acquire_slot()
@@ -252,9 +257,20 @@ class ChatOrchestrator:
                 # Applied inside the slot: per-account cache/learning/routing
                 # choices take effect for this request.
                 self.update_preferences(preferences)
-            outcome = await self._chat_once(request, prefer_cloud=True)
+            try:
+                # The account's own "always mask" words join the scanner for this
+                # request only; a bad list fails closed like any scanner fault.
+                sanitizer = (
+                    Sanitizer(CustomTermAnalyzer(self._analyzer, mask_terms))
+                    if mask_terms
+                    else self._sanitizer
+                )
+            except ValueError:
+                self._requests += 1
+                return self._error(uuid4(), ErrorCode.PRIVACY_FAILED)
+            outcome = await self._chat_once(request, prefer_cloud=True, sanitizer=sanitizer)
             if isinstance(outcome, _RetryLocal):
-                outcome = await self._chat_once(request, prefer_cloud=False)
+                outcome = await self._chat_once(request, prefer_cloud=False, sanitizer=sanitizer)
             assert not isinstance(outcome, _RetryLocal)
             return outcome
         finally:
@@ -462,7 +478,7 @@ class ChatOrchestrator:
         return spec
 
     async def _chat_once(
-        self, request: ChatRequest, *, prefer_cloud: bool
+        self, request: ChatRequest, *, prefer_cloud: bool, sanitizer: Sanitizer | None = None
     ) -> ChatOutcome | _RetryLocal:
         request_id = uuid4()
         self._requests += 1
@@ -488,13 +504,14 @@ class ChatOrchestrator:
             )
             privacy_started = perf_counter()
             try:
-                sanitized = self._sanitizer.sanitize(request_id, compose_prompt(request))
+                masker = sanitizer or self._sanitizer
+                sanitized = masker.sanitize(request_id, compose_prompt(request))
                 # Routing must read the new message alone. Classifying the whole
                 # transcript meant one earlier code question sent every later
                 # turn to the code model. Masked here so classification still
                 # only ever sees trusted text; the extra map is discarded below.
                 classified = (
-                    self._sanitizer.sanitize(request_id, request.prompt)
+                    masker.sanitize(request_id, request.prompt)
                     if request.history
                     else sanitized
                 )

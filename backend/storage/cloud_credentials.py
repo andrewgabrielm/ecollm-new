@@ -143,3 +143,12 @@ class CloudCredentialStore:
             # Undecryptable (another Windows account, corrupted row): treat as
             # absent so the owner is asked for the key again.
             return None
+
+
+def protect_secret(data: bytes) -> bytes:
+    """Encrypt with the OS per-user secret store (raises SecretStoreError if absent)."""
+    return _protect(data)
+
+
+def unprotect_secret(data: bytes) -> bytes:
+    return _unprotect(data)

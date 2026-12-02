@@ -148,6 +148,11 @@ export function fakeApi(): ChatApi {
     unclaimedConversations: vi.fn().mockResolvedValue(0),
     claimConversations: vi.fn().mockResolvedValue(0),
     approveLicense: vi.fn().mockResolvedValue(defaultModels),
+    getMaskTerms: vi.fn().mockResolvedValue({ terms: [], persisted: true }),
+    saveMaskTerms: vi.fn().mockImplementation(async (terms: string[]) => ({
+      terms,
+      persisted: true,
+    })),
     runBenchmark: vi
       .fn()
       .mockResolvedValue({ results: [], overview: defaultModels }),
