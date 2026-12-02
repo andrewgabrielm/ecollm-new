@@ -455,4 +455,11 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
 - Observed (mock, headless `python -m desktop.app --mock --no-window`, temp data dir): UI 200 with CSP, SPA fallback 200, `/api/health` mode=mock, same-origin write 200, origin-less / foreign-origin writes 403, `..` traversal served index only.
 - New tests `tests/desktop_shell/test_shell.py`: 7/7 via the stand-in runner (pytest not installed).
 - Regression check, stand-in runner, branch vs `main`: identical results; the same 12 tests fail on both (runner limitations / missing `.venv`).
-- NOT_RUN: native pywebview window, PyInstaller build, `uv.lock` update for the `desktop` extra. All three are blocked because `uv`, Python 3.11 and the root `.venv` are absent; installing them needs owner approval.
+- Toolchain, installed with owner approval: uv 0.13.12 (user-level), CPython 3.11.18, root `.venv`. `uv sync --extra privacy-model --extra desktop` updated `uv.lock` (pywebview 5.4, pyinstaller 6.16.0).
+- Real pytest in `.venv`, default addopts: `main` 274 failed / 843 passed; branch 279 failed / 845 passed. The difference is the 7 new tests: 5 hit the same Windows block, 2 pass. On Windows, `--disable-socket` blocks the asyncio event loop's internal socketpair.
+- Diagnostic run without `--disable-socket` (mocks only): 17 failed / 1107 passed / 2 errors. The same 17 + 2 fail on `main`: symlink privilege, Unix-socket bridge, and the expected `test_network_is_disabled`. Desktop tests: 7/7.
+- Ruff: clean on the changed files. Mypy: clean on the changed files apart from 2 errors that were already there (`scorers/code.py` setrlimit on Windows, `model_routes.py:355`). Also fixed a variable-shadowing type error in `api/main.py`.
+- Native window (`python -m desktop --mock`): opened and showed the account setup page.
+- `desktop\build.cmd` → `dist\ecolm\ecolm.exe`, 300 MB folder. The first build crashed silently: the windowed exe has no stdout, so uvicorn logging failed. Fixed by writing to `<data>\desktop.log`.
+- Built exe, headless, temp data dirs. Mock: health ok, UI 200. Real: mode=real, privacy_analyzer=local_preloaded, 2 local models (Ollama 0.32.5). Real chat: register/login → local_only prompt with a synthetic phone number → PHONE_NUMBER count 1, routed local to qwen25-1-5b, value restored in the answer.
+- NOT_RUN: installer (Inno/MSIX), code signing, built exe with a window (only the source run was shown in a window), `--import-from` against the real `var/`.

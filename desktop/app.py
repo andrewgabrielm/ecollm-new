@@ -17,7 +17,6 @@ import secrets
 import socket
 import sqlite3
 import sys
-import threading
 from pathlib import Path
 
 APP_NAME = "ecolm"
@@ -47,8 +46,8 @@ def acquire_single_instance() -> object | None:
     """Windows named mutex; returns None when another copy already runs."""
     if os.name != "nt":
         return object()
-    kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
-    handle = kernel32.CreateMutexW(None, False, _MUTEX_NAME)
+    kernel32 = ctypes.windll.kernel32
+    handle: object = kernel32.CreateMutexW(None, False, _MUTEX_NAME)
     if not handle or kernel32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
         return None
     return handle
@@ -56,7 +55,7 @@ def acquire_single_instance() -> object | None:
 
 def show_message(text: str) -> None:
     if os.name == "nt":
-        ctypes.windll.user32.MessageBoxW(None, text, APP_NAME, 0x40)  # type: ignore[attr-defined]
+        ctypes.windll.user32.MessageBoxW(None, text, APP_NAME, 0x40)
     else:
         print(text)
 
@@ -112,6 +111,12 @@ def main(argv: list[str] | None = None) -> int:
     data_dir = (args.data_dir or default_data_dir()).resolve()
     os.environ["ECOLM_DATA_DIR"] = str(data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
+    if sys.stdout is None or sys.stderr is None:
+        # Windowed build: no console. Startup messages and server warnings go
+        # to a small log instead of nowhere (access logs stay off, so no
+        # request content is written).
+        log = open(data_dir / "desktop.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
+        sys.stdout = sys.stderr = log
     if args.mock:
         os.environ["MOCK_MODE"] = "1"
     else:

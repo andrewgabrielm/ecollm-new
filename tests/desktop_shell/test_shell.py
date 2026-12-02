@@ -65,7 +65,9 @@ def test_caller_supplied_token_is_ignored(tmp_path: Path, monkeypatch: pytest.Mo
     assert forged.status_code == 403
 
 
-def test_static_ui_has_csp_and_spa_fallback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_static_ui_has_csp_and_spa_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     client = _client(tmp_path, monkeypatch)
     index = client.get("/")
     assert index.status_code == 200

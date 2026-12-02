@@ -16,7 +16,7 @@ import uvicorn
 from pydantic import SecretStr
 from starlette.responses import FileResponse, PlainTextResponse
 from starlette.staticfiles import StaticFiles
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from backend.api.main import create_app
 from backend.api.security import ApiSettings
@@ -78,7 +78,7 @@ class DesktopShell:
             await PlainTextResponse("Not allowed.", status_code=403)(scope, receive, send)
             return
 
-        async def secured(message: dict) -> None:  # type: ignore[type-arg]
+        async def secured(message: Message) -> None:
             if message["type"] == "http.response.start":
                 message["headers"] = [
                     *message.get("headers", []),
