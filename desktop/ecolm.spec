@@ -41,6 +41,6 @@ exe = EXE(
     exclude_binaries=True,
     name="ecolm",
     console=False,
-    icon=None,
+    icon=str(ROOT / "desktop" / "ecolm.ico"),
 )
 coll = COLLECT(exe, a.binaries, a.datas, name="ecolm")

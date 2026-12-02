@@ -33,6 +33,7 @@ UninstallDisplayName={#AppName}
 AppMutex=Local\ecolm-desktop-single-instance
 CloseApplications=yes
 SetupLogging=yes
+SetupIconFile=ecolm.ico
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: unchecked
