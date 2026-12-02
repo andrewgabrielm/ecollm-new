@@ -463,3 +463,8 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
 - `desktop\build.cmd` → `dist\ecolm\ecolm.exe`, 300 MB folder. The first build crashed silently: the windowed exe has no stdout, so uvicorn logging failed. Fixed by writing to `<data>\desktop.log`.
 - Built exe, headless, temp data dirs. Mock: health ok, UI 200. Real: mode=real, privacy_analyzer=local_preloaded, 2 local models (Ollama 0.32.5). Real chat: register/login → local_only prompt with a synthetic phone number → PHONE_NUMBER count 1, routed local to qwen25-1-5b, value restored in the answer.
 - NOT_RUN: installer (Inno/MSIX), code signing, built exe with a window (only the source run was shown in a window), `--import-from` against the real `var/`.
+- Installer: Inno Setup 6, installed per-user via winget. `desktop\build-installer.cmd` → `dist\installer\ecolm-setup-0.1.0.exe` (76 MB).
+  - Observed, silent run into a temp dir: install exit 0; exe, uninstaller, Start-menu shortcut and HKCU uninstall entry all present.
+  - The installed exe served /api/health with mode=real, privacy_analyzer=local_preloaded and 2 local models.
+  - Silent uninstall: exit 0; files and shortcuts removed; data dir kept.
+  - NOT_RUN: the interactive dialogs (missing-Ollama notice, delete-data prompt), the wizard UI, and code signing.

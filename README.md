@@ -80,6 +80,14 @@ native window, with no Vite or Node at runtime.
 - Build an executable: `desktop\build.cmd` → `dist\ecolm\ecolm.exe`. It needs the root
   `.venv` with the `desktop` extra:
   `uv venv --python 3.11 .venv && uv sync --locked --extra privacy-model --extra desktop`.
+- Build an installer: `desktop\build-installer.cmd` →
+  `dist\installer\ecolm-setup-<version>.exe` (needs Inno Setup 6:
+  `winget install --id JRSoftware.InnoSetup -e --scope user`). It installs per-user
+  (no admin) to `%LOCALAPPDATA%\Programs\ecolm`, adds a Start-menu entry and an
+  uninstaller, and offers an optional desktop shortcut and a demo-mode shortcut. It
+  warns if Ollama isn't installed. Uninstalling asks before deleting your data (the
+  default is to keep it). The installer is unsigned, so Windows SmartScreen shows
+  "unknown publisher".
 - Data lives in `%LOCALAPPDATA%\ecolm\` instead of `var\`. On first run from source,
   the existing `var\broker.sqlite3` and trained routers are **copied** (never moved).
   A built exe can do the same with `--import-from C:\path\to\repo\var`.
