@@ -1,0 +1,138 @@
+{
+ "schema_version": "classifier-eval-v1",
+ "note": "Held-out invented messages written after tuning (2026-12-02). Never tune rules against this file; when it is used for tuning, move it into classifier_eval.json and write a new held-out set.",
+ "cases": [
+  {
+   "text": "Who discovered penicillin?",
+   "task": "qa"
+  },
+  {
+   "text": "Recommend a podcast about history",
+   "task": "qa"
+  },
+  {
+   "text": "Compose a birthday message for my sister",
+   "task": "qa"
+  },
+  {
+   "text": "What do pandas eat?",
+   "task": "qa"
+  },
+  {
+   "text": "Where is the Great Barrier Reef?",
+   "task": "qa"
+  },
+  {
+   "text": "Plan a 3-day trip to Rome",
+   "task": "qa"
+  },
+  {
+   "text": "My Node server returns 500 on every request",
+   "task": "code"
+  },
+  {
+   "text": "Write a Go function to reverse a string",
+   "task": "code"
+  },
+  {
+   "text": "What's wrong with: for i in range(10) print(i)",
+   "task": "code"
+  },
+  {
+   "text": "How do I undo the last git commit?",
+   "task": "code"
+  },
+  {
+   "text": "Add type hints to this Python snippet",
+   "task": "code"
+  },
+  {
+   "text": "Why is my CSS grid not aligning?",
+   "task": "code"
+  },
+  {
+   "text": "In a few words, what does this article say?",
+   "task": "summarise"
+  },
+  {
+   "text": "Summarise this chat log",
+   "task": "summarise"
+  },
+  {
+   "text": "Give me the highlights of this transcript",
+   "task": "summarise"
+  },
+  {
+   "text": "Shorten this paragraph to one line",
+   "task": "summarise"
+  },
+  {
+   "text": "Find the names of all the attendees in these notes",
+   "task": "extract"
+  },
+  {
+   "text": "What are the dates mentioned in this message?",
+   "task": "extract"
+  },
+  {
+   "text": "Extract the address from this signature block",
+   "task": "extract"
+  },
+  {
+   "text": "Which products are listed in this order?",
+   "task": "extract"
+  },
+  {
+   "text": "Is this comment toxic?",
+   "task": "classify"
+  },
+  {
+   "text": "Group these words into fruits and vegetables",
+   "task": "classify"
+  },
+  {
+   "text": "Is this headline clickbait or not?",
+   "task": "classify"
+  },
+  {
+   "text": "Decide whether this message is a complaint, a question or praise",
+   "task": "classify"
+  },
+  {
+   "text": "What is 12 squared?",
+   "task": "reason"
+  },
+  {
+   "text": "If 3 apples cost 1.20, how much do 7 cost?",
+   "task": "reason"
+  },
+  {
+   "text": "Solve for y: 3y - 4 = 11",
+   "task": "reason"
+  },
+  {
+   "text": "Which is faster over 10 km, walking at 5 km/h or cycling at 15 km/h?",
+   "task": "reason"
+  },
+  {
+   "text": "Is 97 a prime number? Explain your reasoning",
+   "task": "reason"
+  },
+  {
+   "text": "List the steps as a numbered list",
+   "task": "format"
+  },
+  {
+   "text": "Return a markdown table of these three phones and their prices",
+   "task": "format"
+  },
+  {
+   "text": "Format the following as JSON: name Ana, age 30",
+   "task": "format"
+  },
+  {
+   "text": "Present the comparison as bullet points",
+   "task": "format"
+  }
+ ]
+}

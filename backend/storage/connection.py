@@ -11,11 +11,11 @@ from math import isfinite
 from pathlib import Path
 from threading import Lock
 
+from backend.paths import data_root
 from backend.storage.migrations import MIGRATIONS, Migration
 
 _LOCKS: dict[Path, Lock] = {}
 _LOCKS_GUARD = Lock()
-_DEFAULT_ROOT = Path(__file__).resolve().parents[2] / "var"
 
 
 class StorageError(RuntimeError):
@@ -58,7 +58,7 @@ class LocalDatabase:
             raise StorageError("Database must be a relative local filename")
         if not isfinite(write_timeout) or not 0 < write_timeout <= 60:
             raise StorageError("Writer timeout must be greater than zero and at most 60 seconds")
-        root = _DEFAULT_ROOT if var_root is None else var_root
+        root = data_root() if var_root is None else var_root
         if not root.is_absolute() or ".." in root.parts:
             raise StorageError("Storage root must be an absolute local path")
         _without_symlinks(root)

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
 
@@ -5,10 +6,20 @@ export const UI_ORIGIN = "http://127.0.0.1:5173";
 const path = fileURLToPath(
   new URL("../../var/ui/bridge.sock", import.meta.url),
 );
+const portPath = fileURLToPath(
+  new URL("../../var/ui/bridge.port", import.meta.url),
+);
 
 export function readBridge() {
   return new Promise((resolve, reject) => {
-    const socket = net.createConnection(path);
+    let target = path;
+    if (fs.existsSync(portPath)) {
+      const port = Number.parseInt(fs.readFileSync(portPath, "ascii").trim(), 10);
+      if (Number.isInteger(port) && port > 0 && port <= 65535) {
+        target = { host: "127.0.0.1", port };
+      }
+    }
+    const socket = net.createConnection(target);
     let buffer = "";
     let settled = false;
     const fail = () => {

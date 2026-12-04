@@ -20,6 +20,11 @@ dependencies = [
 privacy-model = [
     "en-core-web-sm",
 ]
+# Desktop packaging only; not needed for development or tests.
+desktop = [
+  "pywebview==5.4",
+  "pyinstaller==6.16.0",
+]
 
 [dependency-groups]
 dev = [
@@ -66,4 +71,5 @@ addopts = "--strict-markers --strict-config --disable-socket --allow-unix-socket
 markers = [
   "slow: explicit opt-in asset/runtime checks, excluded from fast offline checks",
   "privacy: privacy engine, request-local state and sanitized dispatch invariants",
+  "real_auth: exercise real login/session cookies instead of the synthetic signed-in user",
 ]

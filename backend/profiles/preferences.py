@@ -26,6 +26,11 @@ class RuleWeights(ContractModel):
         return self
 
 
+class TaskModelPreference(ContractModel):
+    task: TaskCategory
+    model_id: Identifier
+
+
 class PreferenceProfile(ContractModel):
     profile_id: Identifier = "local"
     mode: ExecutionMode = ExecutionMode.LOCAL_ONLY
@@ -38,9 +43,21 @@ class PreferenceProfile(ContractModel):
     workload_persistence_enabled: StrictBool = False
     local_learning_enabled: StrictBool = False
     persistent_analytics_enabled: StrictBool = False
+    # Tasks the owner wants answered by cloud first (only in modes that allow
+    # cloud; ask-first still asks). Empty by default: nothing changes until set.
+    cloud_preferred_tasks: tuple[TaskCategory, ...] = ()
+    # Owner-pinned local model per task; "auto" is simply absent.
+    task_models: tuple[TaskModelPreference, ...] = ()
 
     @model_validator(mode="after")
     def check_interests(self) -> Self:
         if len(set(self.task_interests)) != len(self.task_interests):
             raise ValueError("Duplicate task interests")
+        if len(set(self.cloud_preferred_tasks)) != len(self.cloud_preferred_tasks):
+            raise ValueError("Duplicate cloud-preferred tasks")
+        if len({item.task for item in self.task_models}) != len(self.task_models):
+            raise ValueError("Duplicate task model choices")
         return self
+
+    def model_for(self, task: TaskCategory) -> str | None:
+        return next((item.model_id for item in self.task_models if item.task == task), None)

@@ -13,8 +13,11 @@ from backend.telemetry.types import RouteLabel, TelemetryOutcome, TelemetryRecor
 class TelemetryRecorder:
     """Writes one typed record per chat turn when consent is enabled."""
 
-    def __init__(self, store: TelemetryStore | None, *, enabled: bool) -> None:
+    def __init__(
+        self, store: TelemetryStore | None, *, enabled: bool, user_id: str | None = None
+    ) -> None:
         self._store = store
+        self._user_id = user_id
         self._enabled = enabled
 
     @property
@@ -53,7 +56,7 @@ class TelemetryRecorder:
             pii_type_counts=response.privacy_counts,
             mock=response.mock,
         )
-        self._store.insert(record)
+        self._store.insert(record, user_id=self._user_id)
 
     def record_error_response(
         self,
@@ -84,7 +87,7 @@ class TelemetryRecorder:
             pii_type_counts=(),
             mock=False,
         )
-        self._store.insert(record)
+        self._store.insert(record, user_id=self._user_id)
 
 
 def _error_to_outcome(code: ErrorCode) -> TelemetryOutcome:

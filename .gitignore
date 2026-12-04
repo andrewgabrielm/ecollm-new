@@ -29,3 +29,7 @@ frontend/.sites-runtime/
 frontend/test-results/
 frontend/playwright-report/
 .playwright/
+
+# Desktop packaging output
+/dist/
+/build/

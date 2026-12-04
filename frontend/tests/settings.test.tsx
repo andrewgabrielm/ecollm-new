@@ -13,6 +13,9 @@ function makeApi(initial: Partial<Preferences> = {}): ChatApi {
     local_learning_enabled: false,
     workload_persistence_enabled: false,
     mode: "local_only",
+    cloud_preferred_tasks: [],
+    task_models: [],
+    learned_router_available: false,
     ...initial,
   };
   api.getPreferences = vi.fn().mockResolvedValue(prefs);
@@ -28,21 +31,36 @@ function makeApi(initial: Partial<Preferences> = {}): ChatApi {
     local_learning_enabled: false,
     workload_persistence_enabled: false,
     mode: "local_only",
+    cloud_preferred_tasks: [],
+    task_models: [],
+    learned_router_available: false,
   });
   api.getCatalog = vi.fn().mockResolvedValue(defaultCatalog);
   return api;
 }
 
 describe("Settings", () => {
-  it("renders consent toggles and the model catalog", async () => {
+  it("renders per-account consent toggles", async () => {
     const api = makeApi();
     render(<Settings api={api} connection="ready" />);
     expect(await screen.findByLabelText(/exact cache/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/local analytics/i)).toBeInTheDocument();
-    expect(screen.getByLabelText(/local learning/i)).toBeInTheDocument();
     expect(
-      await screen.findByTestId("catalog-mock-general"),
+      screen.getByText(/belong to your account only/i),
     ).toBeInTheDocument();
+  });
+
+  it("disables local learning when no trained router exists", async () => {
+    const api = makeApi();
+    render(<Settings api={api} connection="ready" />);
+    expect(await screen.findByLabelText(/local learning/i)).toBeDisabled();
+    expect(screen.getByText(/no trained router/i)).toBeInTheDocument();
+  });
+
+  it("allows local learning once a trained router is available", async () => {
+    const api = makeApi({ learned_router_available: true });
+    render(<Settings api={api} connection="ready" />);
+    expect(await screen.findByLabelText(/local learning/i)).toBeEnabled();
   });
 
   it("toggles persistent analytics", async () => {

@@ -10,7 +10,7 @@ export PLAYWRIGHT_BROWSERS_PATH := $(ROOT)/.playwright
 export KMP_DUPLICATE_LIB_OK := TRUE
 export MODEL MODEL_STORE OLLAMA_ENDPOINT
 
-.PHONY: help check-env check-ui install lint test test-privacy test-ui ui-build check-api generate-api run-backend run-frontend app-start app-stop app-status app-reset scan-secrets demo-policy demo-routing smoke export-openapi profile-hardware catalog-status model-install real-smoke feasibility fixtures verify-splits benchmark-plan bench-dev train-router promote-router security-audit release-check
+.PHONY: help check-env check-ui install lint test test-privacy test-ui ui-build check-api generate-api run-backend run-frontend app-start app-stop app-status app-reset scan-secrets demo-policy demo-routing smoke export-openapi profile-hardware catalog-status model-install real-smoke feasibility eval-classifier fixtures verify-splits benchmark-plan bench-dev train-router promote-router security-audit release-check
 
 help:
 	@echo "Implemented targets (Python 3.11 in root .venv; uv 0.11.8):"
@@ -37,6 +37,7 @@ help:
 	@echo "  model-install Owner: MODEL=<reviewed-id>; interactive bound download approval"
 	@echo "  real-smoke    Owner: plan and approve small synthetic local-only inference"
 	@echo "  feasibility   Owner: plan and approve bounded local measurements"
+	@echo "  eval-classifier Offline task-classifier accuracy (benchmark, tuning, held-out sets)"
 	@echo "  fixtures      Regenerate Step 11 benchmark fixtures under evaluation/datasets/"
 	@echo "  verify-splits Verify committed fixtures match the generators and manifest"
 	@echo "  benchmark-plan SPLIT=<dev_train|dev_validation> LIMIT=<n|all>   Step 12 collection plan (no dispatch)"
@@ -135,6 +136,9 @@ real-smoke: check-env
 
 feasibility: check-env
 	PYTHONPATH="$(ROOT)" "$(PYTHON)" scripts/step09.py feasibility
+
+eval-classifier: check-env
+	PYTHONPATH="$(ROOT)" "$(PYTHON)" scripts/eval_classifier.py
 
 fixtures: check-env
 	PYTHONPATH="$(ROOT)" "$(PYTHON)" scripts/fixtures.py generate

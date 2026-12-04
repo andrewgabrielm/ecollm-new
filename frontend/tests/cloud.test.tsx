@@ -1,184 +1,190 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import type {
+  CloudDestinationInfo,
+  CloudDestinations,
+} from "../src/api/client";
 import { CloudSettings } from "../src/components/CloudSettings";
-import type { ChatApi, CloudDestinations } from "../src/api/client";
 import { fakeApi } from "./fixtures";
 
-function withDestinations(destinations: CloudDestinations): ChatApi {
-  const api = fakeApi();
-  api.getCloudDestinations = vi.fn().mockResolvedValue(destinations);
-  return api;
+function destination(
+  overrides: Partial<CloudDestinationInfo> = {},
+): CloudDestinationInfo {
+  return {
+    model_id: "groq",
+    model_version: "groq-v1",
+    display_name: "Groq",
+    endpoint: "https://api.groq.com/openai/v1/chat/completions",
+    runtime_model: null,
+    key_available: false,
+    key_source: "none",
+    ready: false,
+    active: false,
+    key_remembered: false,
+    ...overrides,
+  };
 }
+const summary = (
+  rows: CloudDestinationInfo[],
+  remember_supported = true,
+): CloudDestinations => ({ destinations: rows, remember_supported });
 
-const grokUnkeyed: CloudDestinations = {
-  destinations: [
-    {
-      model_id: "grok-cloud",
-      model_version: "grok-4-fast-2026-11",
-      display_name: "xAI Grok",
-      endpoint: "https://api.x.ai/v1/chat/completions",
-      runtime_model: "grok-4-fast-reasoning",
-      key_available: false,
-      key_source: "none",
-    },
-  ],
-};
+describe("Cloud provider setup", () => {
+  it("shows that nothing is ready and asks for a key first", async () => {
+    const api = fakeApi();
+    vi.mocked(api.getCloudDestinations).mockResolvedValue(
+      summary([destination()]),
+    );
+    render(<CloudSettings api={api} connection="ready" />);
+    expect(
+      await screen.findByText(/No provider is ready yet/),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Needs a key")).toBeInTheDocument();
+    expect(screen.getByText("Add a key first.")).toBeInTheDocument();
+  });
 
-const grokKeyed: CloudDestinations = {
-  destinations: [
-    {
-      model_id: "grok-cloud",
-      model_version: "grok-4-fast-2026-11",
-      display_name: "xAI Grok",
-      endpoint: "https://api.x.ai/v1/chat/completions",
-      runtime_model: "grok-4-fast-reasoning",
+  it("saves a key with remember, then lists models and tests on choice", async () => {
+    const api = fakeApi();
+    const keyed = destination({
       key_available: true,
-      key_source: "runtime",
-    },
-  ],
-};
-
-describe("CloudSettings", () => {
-  it("offers the add-provider form when no destinations are declared", async () => {
-    const api = withDestinations({ destinations: [] });
-    render(<CloudSettings api={api} connection="ready" />);
-    expect(await screen.findByText("Add a provider")).toBeInTheDocument();
-  });
-
-  it("shows unkeyed destination with a password field", async () => {
-    const api = withDestinations(grokUnkeyed);
-    render(<CloudSettings api={api} connection="ready" />);
-    expect(await screen.findByText("xAI Grok")).toBeInTheDocument();
-    expect(screen.getByText(/no key set/i)).toBeInTheDocument();
-    const input = screen.getByPlaceholderText(/paste api key/i);
-    expect(input).toHaveAttribute("type", "password");
-  });
-
-  it("saves a pasted key and clears the input", async () => {
-    const api = withDestinations(grokUnkeyed);
-    api.setCloudKey = vi.fn().mockResolvedValue(grokKeyed);
-    render(<CloudSettings api={api} connection="ready" />);
-    const input = await screen.findByPlaceholderText(/paste api key/i);
-    await userEvent.type(input, "xai-synthetic-test-key");
-    await userEvent.click(screen.getByRole("button", { name: /save/i }));
-    expect(api.setCloudKey).toHaveBeenCalledWith(
-      "grok-cloud",
-      "xai-synthetic-test-key",
+      key_source: "stored",
+      key_remembered: true,
+    });
+    const ready = {
+      ...keyed,
+      runtime_model: "llama-3.3-70b",
+      ready: true,
+      active: true,
+    };
+    vi.mocked(api.getCloudDestinations).mockResolvedValue(
+      summary([destination()]),
     );
-    // The key must never appear in the DOM after save.
-    expect(screen.queryByText(/xai-synthetic-test-key/)).toBeNull();
-  });
-
-  it("renders a clear button only when a key is set, and hides it after clear", async () => {
-    const api = withDestinations(grokKeyed);
-    api.clearCloudKey = vi.fn().mockResolvedValue(grokUnkeyed);
-    render(<CloudSettings api={api} connection="ready" />);
-    const clearButton = await screen.findByRole("button", { name: /clear/i });
-    await userEvent.click(clearButton);
-    expect(api.clearCloudKey).toHaveBeenCalledWith("grok-cloud");
-    expect(await screen.findByText(/no key set/i)).toBeInTheDocument();
-  });
-
-  it("does not render while connection is not ready", () => {
-    const api = withDestinations(grokUnkeyed);
-    const { container } = render(
-      <CloudSettings api={api} connection="checking" />,
-    );
-    expect(container.textContent).toBe("");
-  });
-});
-
-describe("CloudSettings key then model", () => {
-  const unkeyed: CloudDestinations = {
-    destinations: [
-      {
-        model_id: "groq",
-        model_version: "groq-v1",
-        display_name: "Groq",
-        endpoint: "https://api.groq.com/openai/v1/chat/completions",
-        runtime_model: null,
-        key_available: false,
-        key_source: "none",
-      },
-    ],
-  };
-  const keyed: CloudDestinations = {
-    destinations: [
-      {
-        ...unkeyed.destinations[0]!,
-        key_available: true,
-        key_source: "runtime",
-      },
-    ],
-  };
-
-  it("asks only for the key before one is set", async () => {
-    const api = withDestinations(unkeyed);
-    render(<CloudSettings api={api} connection="ready" />);
-    expect(
-      await screen.findByPlaceholderText(/paste api key/i),
-    ).toBeInTheDocument();
-    // The preset picker is also a combobox, so scope to the destination row.
-    expect(
-      within(screen.getByTestId("cloud-groq")).queryByRole("combobox"),
-    ).toBeNull();
-    expect(api.listCloudModels).not.toHaveBeenCalled();
-  });
-
-  it("lists the models that key can reach once it is set", async () => {
-    const api = withDestinations(keyed);
+    vi.mocked(api.setCloudKey).mockResolvedValue(summary([keyed]));
     vi.mocked(api.listCloudModels).mockResolvedValue({
       model_id: "groq",
       runtime_model: null,
-      models: ["llama-3.3-70b-versatile", "mixtral-8x7b"],
+      models: ["llama-3.3-70b", "mixtral"],
       reachable: true,
     });
-    render(<CloudSettings api={api} connection="ready" />);
-    expect(
-      await screen.findByRole("option", { name: "mixtral-8x7b" }),
-    ).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText(/paste api key/i)).toBeNull();
-  });
-
-  it("saves the chosen model", async () => {
-    const api = withDestinations(keyed);
-    vi.mocked(api.listCloudModels).mockResolvedValue({
+    vi.mocked(api.setCloudModel).mockResolvedValue(summary([ready]));
+    vi.mocked(api.testCloud).mockResolvedValue({
       model_id: "groq",
-      runtime_model: null,
-      models: ["llama-3.3-70b-versatile"],
-      reachable: true,
+      ok: true,
+      problem: null,
+      models_available: 2,
     });
     const user = userEvent.setup();
     render(<CloudSettings api={api} connection="ready" />);
-    await screen.findByRole("option", { name: "llama-3.3-70b-versatile" });
-    await user.selectOptions(
-      within(screen.getByTestId("cloud-groq")).getByRole("combobox"),
-      "llama-3.3-70b-versatile",
-    );
-    expect(api.setCloudModel).toHaveBeenCalledWith(
-      "groq",
-      "llama-3.3-70b-versatile",
-    );
-  });
-
-  it("adds a provider from an endpoint the owner supplies", async () => {
-    const api = withDestinations({ destinations: [] });
-    const user = userEvent.setup();
-    render(<CloudSettings api={api} connection="ready" />);
-    await screen.findByText("Add a provider");
-    await user.selectOptions(screen.getByRole("combobox"), "other");
-    await user.type(screen.getByPlaceholderText(/provider name/i), "My Host");
     await user.type(
-      screen.getByPlaceholderText(/https:\/\/api\.example\.com/i),
-      "https://api.example.com/v1/chat/completions",
+      await screen.findByLabelText("API key for Groq"),
+      "synthetic-key",
     );
-    await user.click(screen.getByRole("button", { name: "Add provider" }));
-    expect(api.addCloudDestination).toHaveBeenCalledWith({
-      model_id: "my-host",
-      display_name: "My Host",
-      endpoint: "https://api.example.com/v1/chat/completions",
-      health_endpoint: "https://api.example.com/v1/models",
+    await user.click(screen.getByLabelText("Remember on this device"));
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    expect(api.setCloudKey).toHaveBeenCalledWith("groq", "synthetic-key", {
+      remember: true,
     });
+    expect(
+      await screen.findByText(/Saved on this device \(encrypted/),
+    ).toBeInTheDocument();
+    await user.selectOptions(
+      await screen.findByLabelText("Model for Groq"),
+      "llama-3.3-70b",
+    );
+    expect(api.setCloudModel).toHaveBeenCalledWith("groq", "llama-3.3-70b");
+    expect(
+      await screen.findByText(/Connected — 2 models available/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Cloud requests go to Groq (llama-3.3-70b)."),
+    ).toBeInTheDocument();
+    expect(screen.getByText("In use")).toBeInTheDocument();
+  });
+
+  it("explains a failing connection test", async () => {
+    const api = fakeApi();
+    vi.mocked(api.getCloudDestinations).mockResolvedValue(
+      summary([destination({ key_available: true, key_source: "runtime" })]),
+    );
+    vi.mocked(api.listCloudModels).mockResolvedValue({
+      model_id: "groq",
+      runtime_model: null,
+      models: [],
+      reachable: false,
+    });
+    vi.mocked(api.testCloud).mockResolvedValue({
+      model_id: "groq",
+      ok: false,
+      problem: "unreachable",
+      models_available: 0,
+    });
+    const user = userEvent.setup();
+    render(<CloudSettings api={api} connection="ready" />);
+    expect(await screen.findByText(/session only/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Test connection" }));
+    expect(
+      await screen.findByText(/Could not reach the provider/),
+    ).toBeInTheDocument();
+  });
+
+  it("hides remember when the OS secret store is unavailable", async () => {
+    const api = fakeApi();
+    vi.mocked(api.getCloudDestinations).mockResolvedValue(
+      summary([destination()], false),
+    );
+    render(<CloudSettings api={api} connection="ready" />);
+    await screen.findByLabelText("API key for Groq");
+    expect(screen.queryByLabelText("Remember on this device")).toBeNull();
+  });
+
+  it("never echoes a pasted key into the page after saving", async () => {
+    const api = fakeApi();
+    vi.mocked(api.getCloudDestinations).mockResolvedValue(
+      summary([destination()]),
+    );
+    vi.mocked(api.setCloudKey).mockResolvedValue(
+      summary([destination({ key_available: true, key_source: "runtime" })]),
+    );
+    const user = userEvent.setup();
+    const { container } = render(
+      <CloudSettings api={api} connection="ready" />,
+    );
+    await user.type(
+      await screen.findByLabelText("API key for Groq"),
+      "SYNTHETIC-SECRET-KEY",
+    );
+    await user.click(screen.getByRole("button", { name: "Save key" }));
+    await waitFor(() =>
+      expect(container.innerHTML).not.toContain("SYNTHETIC-SECRET-KEY"),
+    );
+  });
+
+  it("adds a provider from a preset", async () => {
+    const api = fakeApi();
+    vi.mocked(api.getCloudDestinations).mockResolvedValue(summary([]));
+    vi.mocked(api.listCloudPresets).mockResolvedValue([
+      {
+        model_id: "openai",
+        display_name: "OpenAI",
+        endpoint: "https://api.openai.com/v1/chat/completions",
+        health_endpoint: "https://api.openai.com/v1/models",
+        note: "",
+      },
+    ]);
+    vi.mocked(api.addCloudDestination).mockResolvedValue(
+      summary([destination({ model_id: "openai", display_name: "OpenAI" })]),
+    );
+    const user = userEvent.setup();
+    render(<CloudSettings api={api} connection="ready" />);
+    await user.click(await screen.findByText("Add a provider"));
+    await user.selectOptions(screen.getByLabelText("Provider"), "openai");
+    await user.click(screen.getByRole("button", { name: "Add provider" }));
+    expect(api.addCloudDestination).toHaveBeenCalledWith(
+      expect.objectContaining({ model_id: "openai" }),
+    );
+    expect(
+      await screen.findByLabelText("API key for OpenAI"),
+    ).toBeInTheDocument();
   });
 });

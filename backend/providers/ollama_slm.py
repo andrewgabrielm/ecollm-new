@@ -116,6 +116,15 @@ class OllamaProvider:
     async def aclose(self) -> None:
         await self._client.aclose()
 
+    def add_model(self, model_id: str, model: OllamaModel) -> None:
+        """Serve a model installed after startup through the bound install flow.
+
+        The caller has already verified the installed digest against the
+        reviewed catalog; generation still re-checks it on every request.
+        """
+        validate_model_ids([model_id])
+        self._models[model_id] = OllamaModel.model_validate(model.model_dump(warnings=False))
+
     def __repr__(self) -> str:
         return "OllamaProvider(<configured>)"
 
@@ -337,6 +346,27 @@ class OllamaLocalControl:
                 if len(body) > 1_048_576:
                     raise ValueError("Runtime metadata exceeds bound")
         return json.loads(body)
+
+    async def unload(self, runtime_tag: str) -> bool:
+        """Release a catalog-managed model's memory so another can load.
+
+        Only tags in the reviewed catalog are accepted, so a model the owner
+        runs outside ecolm is never touched. This frees RAM; it never deletes
+        weights. Ollama's documented unload is a generate call with no prompt
+        and ``keep_alive: 0``, so no text is produced or sent.
+        """
+        if runtime_tag not in {model.runtime_tag for model in self.catalog.models}:
+            return False
+        try:
+            async with asyncio.timeout(15):
+                response = await self._client.post(
+                    self.endpoint + "/api/generate",
+                    json={"model": runtime_tag, "keep_alive": 0, "stream": False},
+                    timeout=15,
+                )
+            return response.status_code == 200
+        except (httpx.HTTPError, TimeoutError):
+            return False
 
     async def observe(self) -> RuntimeReport:
         """No /generate, /show warm-up, subprocess or implicit download."""

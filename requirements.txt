@@ -1,0 +1,14 @@
+# Runtime dependencies (from pyproject.toml)
+fastapi==0.165.0
+httpx==0.28.1
+lightgbm==4.7.0
+presidio-analyzer==2.2.366
+psutil==7.2.2
+pydantic==2.12.5
+PyYAML==6.0.3
+spacy==3.8.18
+tldextract==5.4.0
+uvicorn==0.54.0
+
+# Optional spaCy model for real Presidio NER (privacy-model extra)
+# https://github.com/explosion/spacy-models/releases/download/en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl

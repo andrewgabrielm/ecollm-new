@@ -4,18 +4,24 @@ import argparse
 import asyncio
 import json
 import secrets
+import tempfile
 from pathlib import Path
 from uuid import uuid4
 
 import httpx
 
 from backend.api.main import create_app
+from backend.storage.connection import LocalDatabase
 from scripts.export_openapi import export_schema
 
 
 async def run_smoke() -> dict[str, object]:
     token = secrets.token_urlsafe(32)
-    app = create_app(environment={"MOCK_MODE": "1", "LOCAL_WRITE_TOKEN": token})
+    # Temporary database: the smoke account must never land in var/broker.sqlite3.
+    scratch = tempfile.TemporaryDirectory()
+    database = LocalDatabase(Path(scratch.name))
+    database.migrate()
+    app = create_app(environment={"MOCK_MODE": "1", "LOCAL_WRITE_TOKEN": token}, db=database)
     summary: dict[str, object] = {"mode": "MOCK_ONLY_IN_PROCESS_ASGI", "external_calls": 0}
     async with (
         app.router.lifespan_context(app),
@@ -27,6 +33,13 @@ async def run_smoke() -> dict[str, object]:
     ):
         health = await client.get("/api/health")
         assert health.status_code == 200 and health.json()["mode"] == "mock"
+        anonymous = await client.post("/api/chat", json={"prompt": "fixture"})
+        assert anonymous.status_code == 401
+        summary["anonymous_chat"] = anonymous.status_code
+        account = {"username": "smoke-user", "password": secrets.token_urlsafe(16)}
+        assert (await client.post("/api/auth/register", json=account)).status_code == 200
+        assert (await client.post("/api/auth/login", json=account)).status_code == 200
+        summary["login"] = 200
         first = await client.post("/api/chat", json={"prompt": "A fixed synthetic question"})
         assert first.status_code == 200 and first.json()["model_id"] == "mock-general"
         summary["local_a"] = first.status_code
@@ -91,6 +104,7 @@ async def run_smoke() -> dict[str, object]:
         assert metrics["estimated_cost_usd"] is None
         summary["pending_approvals"] = metrics["pending_approvals"]
         summary["extensions_disabled"] = True
+    scratch.cleanup()
     summary["openapi"] = str(export_schema())
     return summary
 

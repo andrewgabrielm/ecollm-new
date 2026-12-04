@@ -18,6 +18,7 @@ from backend.model_management.manifest import (
     VerificationStatus,
 )
 from backend.model_management.registry import RuntimeInventory
+from backend.paths import data_root
 from backend.versions import canonical_hash
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -32,8 +33,8 @@ class InitialInstallError(RuntimeError):
 class RuntimeLease:
     """One initial-install/real-broker/experiment process per project; crash fails closed."""
 
-    def __init__(self, path: Path = ROOT / "var" / "runtime.lock") -> None:
-        self.path = path
+    def __init__(self, path: Path | None = None) -> None:
+        self.path = data_root() / "runtime.lock" if path is None else path
         self._identity: tuple[int, int] | None = None
 
     def acquire(self) -> "RuntimeLease":

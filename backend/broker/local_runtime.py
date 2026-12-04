@@ -1,6 +1,7 @@
 """Real local service lifecycle and metadata/resource checks; no direct generation."""
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from typing import Final, Protocol
 
 from backend.broker.chat import ChatOrchestrator
@@ -48,6 +49,10 @@ class LocalResourceMonitor:
         self.runtime = runtime
         self._lock = asyncio.Lock()
         self._task: asyncio.Task[None] | None = None
+        self._last_refreshed: float = 0.0
+        # Injected by the orchestrator, which owns runtime-control operations:
+        # frees a catalog model's memory (never deletes it). None disables it.
+        self.release: Callable[[str], Awaitable[bool]] | None = None
 
     async def refresh(self) -> None:
         async with self._lock:
@@ -57,13 +62,60 @@ class LocalResourceMonitor:
                 self.runtime = RuntimeReport.model_validate(runtime.model_dump(warnings=False))
                 self.hardware = HardwareReport.model_validate(hardware.model_dump(warnings=False))
                 self.registry.reconcile(self.runtime.inventory)
+                self._last_refreshed = asyncio.get_running_loop().time()
             except Exception:
                 self.runtime = RuntimeReport()
                 self.hardware = HardwareReport()
                 self.registry.reconcile(self.runtime.inventory)
 
     async def permitted(self, model_id: str) -> bool:
+        """Preflight for one generation, making room by unloading if needed.
+
+        Before this, a request routed to the second model was refused whenever
+        the first was still resident at the capacity limit, so the cascade
+        quietly answered with the already-loaded model and switching never
+        happened on memory-limited hardware. Now a stale view is refreshed and,
+        if still blocked, idle catalog models are unloaded (never deleted, and
+        never models outside the catalog) before checking once more.
+        """
+        now = asyncio.get_running_loop().time()
+        if now - self._last_refreshed >= 10.0:
+            await self.refresh()
+        if self._fits(model_id):
+            return True
         await self.refresh()
+        if self._fits(model_id):
+            return True
+        if await self._make_room(model_id):
+            await self.refresh()
+            return self._fits(model_id)
+        return False
+
+    async def _make_room(self, model_id: str) -> bool:
+        release = self.release
+        # Only residency may be the obstacle: an ineligible/changed model, low
+        # or unknown memory, or unknown residency still fail closed with no
+        # runtime call at all.
+        if (
+            release is None
+            or not self.runtime.available
+            or self.hardware.evidence != "observed"
+            or self.hardware.pressure != "normal"
+            or model_id not in self.registry.snapshot().eligible_model_ids
+            or self.runtime.resident_count is None
+        ):
+            return False
+        target = next((item for item in self.catalog.models if item.id == model_id), None)
+        if target is None:
+            return False
+        managed = {item.runtime_tag for item in self.catalog.models}
+        released = False
+        for item in self.runtime.inventory.models:
+            if item.resident and item.runtime_tag in managed and item.runtime_tag != target.runtime_tag:
+                released = bool(await release(item.runtime_tag)) or released
+        return released
+
+    def _fits(self, model_id: str) -> bool:
         if (
             not self.runtime.available
             or self.hardware.evidence != "observed"

@@ -32,7 +32,7 @@ class TelemetryStore:
         self._retention_seconds = float(retention_days) * 86400.0
         self.retention_days = retention_days
 
-    def insert(self, record: TelemetryRecord) -> None:
+    def insert(self, record: TelemetryRecord, *, user_id: str | None = None) -> None:
         if record.schema_version != TELEMETRY_SCHEMA_VERSION:
             raise ValueError("Telemetry schema_version mismatch")
         TelemetryRecord.model_validate(record.model_dump(mode="json", warnings=False))
@@ -49,9 +49,9 @@ class TelemetryStore:
                 "model_id, model_version, router_type, router_version, outcome, "
                 "error_code, cache_status, total_ms, privacy_ms, routing_ms, "
                 "generation_ms, input_tokens, output_tokens, pii_type_counts_json, "
-                "mock, policy_version"
+                "mock, policy_version, user_id"
                 ") VALUES ("
-                "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
+                "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?"
                 ")",
                 (
                     record.schema_version,
@@ -76,6 +76,7 @@ class TelemetryStore:
                     pii_payload,
                     1 if record.mock else 0,
                     record.policy_version,
+                    user_id,
                 ),
             )
 
@@ -84,19 +85,24 @@ class TelemetryStore:
             cursor = connection.execute("SELECT COUNT(*) FROM telemetry")
             return int(cursor.fetchone()[0])
 
-    def iter_rows(self) -> tuple[TelemetryRecord, ...]:
+    def iter_rows(self, *, user_id: str | None = None) -> tuple[TelemetryRecord, ...]:
+        where, params = ("WHERE user_id = ? ", (user_id,)) if user_id is not None else ("", ())
         with self._database.connect() as connection:
             cursor = connection.execute(
                 "SELECT schema_version, request_id, created_at, task, route, reason, "
                 "model_id, model_version, router_type, router_version, outcome, "
                 "error_code, cache_status, total_ms, privacy_ms, routing_ms, "
                 "generation_ms, input_tokens, output_tokens, pii_type_counts_json, "
-                "mock, policy_version FROM telemetry ORDER BY created_at DESC"
+                "mock, policy_version FROM telemetry " + where + "ORDER BY created_at DESC",
+                params,
             )
             return tuple(_row_to_record(row) for row in cursor.fetchall())
 
-    def delete_all(self) -> int:
+    def delete_all(self, *, user_id: str | None = None) -> int:
         with self._database.write() as connection:
+            if user_id is not None:
+                cursor = connection.execute("DELETE FROM telemetry WHERE user_id = ?", (user_id,))
+                return int(cursor.rowcount or 0)
             count = int(connection.execute("SELECT COUNT(*) FROM telemetry").fetchone()[0])
             connection.execute("DELETE FROM telemetry")
             return count

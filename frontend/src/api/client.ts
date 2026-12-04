@@ -156,7 +156,8 @@ const health = z
 
 const messages: Partial<Record<ErrorCode, string>> = {
   invalid_request: "The request was rejected. Check the input and try again.",
-  unavailable: "No eligible model is available for this request.",
+  unavailable:
+    "No model could take this request. For cloud, open Settings → Cloud providers and add a key and model.",
   timeout: "The request reached its time limit. Try a shorter request.",
   policy_blocked: "Privacy policy blocked this action.",
   approval_conflict:
@@ -171,11 +172,15 @@ export class ApiError extends Error {
   constructor(public readonly code: string) {
     super(
       messages[code as ErrorCode] ??
-        (code === "network"
-          ? "Cannot reach the local broker. Start the backend and reconnect."
-          : code === "cancelled"
-            ? "The request was cancelled."
-            : "The broker returned an invalid response."),
+        (code === "rate_limited"
+          ? "Too many attempts. Wait a minute and try again."
+          : code === "unauthenticated"
+            ? "Your session has ended. Please sign in again."
+            : code === "network"
+              ? "Cannot reach the local broker. Start the backend and reconnect."
+              : code === "cancelled"
+                ? "The request was cancelled."
+                : "The broker returned an invalid response."),
     );
     this.name = "ApiError";
   }
@@ -188,6 +193,11 @@ const preferences = z
     local_learning_enabled: z.boolean(),
     workload_persistence_enabled: z.boolean(),
     mode: z.string(),
+    cloud_preferred_tasks: z.array(z.string()),
+    task_models: z.array(
+      z.object({ task: z.string(), model_id: identifier }).strict(),
+    ),
+    learned_router_available: z.boolean(),
   })
   .strict();
 const catalogModel = z
@@ -248,14 +258,27 @@ const cloudDestination = z
     endpoint: z.string().url(),
     runtime_model: nullable(z.string().min(1).max(128)),
     key_available: z.boolean(),
-    key_source: z.enum(["env", "runtime", "none"]),
+    key_source: z.enum(["env", "runtime", "stored", "none"]),
+    ready: z.boolean(),
+    active: z.boolean(),
+    key_remembered: z.boolean(),
   })
   .strict();
 const cloudDestinations = z
   .object({
     destinations: z.array(cloudDestination),
+    remember_supported: z.boolean(),
   })
   .strict();
+const cloudTest = z
+  .object({
+    model_id: identifier,
+    ok: z.boolean(),
+    problem: nullable(z.string().max(64)),
+    models_available: z.number().int().nonnegative(),
+  })
+  .strict();
+export type CloudTest = z.infer<typeof cloudTest>;
 const cloudModelOptions = z
   .object({
     model_id: identifier,
@@ -325,6 +348,148 @@ const telemetrySummary = z
   .strict();
 export type TelemetrySummary = z.infer<typeof telemetrySummary>;
 
+const authUser = z
+  .object({
+    authenticated: z.boolean(),
+    user_id: nullable(id),
+    username: nullable(z.string().min(1).max(64)),
+    created_at: nullable(z.number()),
+    last_login_at: nullable(z.number()),
+    is_owner: nullable(z.boolean()),
+  })
+  .strict();
+const authStatus = z
+  .object({ registration_open: z.boolean(), has_users: z.boolean() })
+  .strict();
+export type AuthStatus = z.infer<typeof authStatus>;
+const maskTerms = z
+  .object({
+    terms: z.array(z.string().min(1).max(200)).max(200),
+    persisted: z.boolean(),
+  })
+  .strict();
+export type MaskTerms = z.infer<typeof maskTerms>;
+const countResult = z
+  .object({ count: z.number().int().nonnegative() })
+  .strict();
+const cancelResult = z
+  .object({ cancelled: z.number().int().nonnegative() })
+  .strict();
+export type AuthUser = z.infer<typeof authUser>;
+
+const taskName = z.enum([
+  "qa",
+  "summarise",
+  "extract",
+  "classify",
+  "reason",
+  "format",
+  "code",
+]);
+const workspaceState = z
+  .object({
+    mode: z.enum([
+      "local_only",
+      "ask_before_cloud",
+      "auto_cloud",
+      "cloud_only",
+    ]),
+    sensitivity_scope: z.enum(["unspecified", "non_sensitive", "confidential"]),
+    task_hint: nullable(taskName),
+    last_conversation_id: nullable(id),
+  })
+  .strict();
+export type WorkspaceState = z.infer<typeof workspaceState>;
+
+const localModel = z
+  .object({
+    id: identifier,
+    runtime_tag: z.string().min(1).max(128),
+    family: z.string().min(1).max(128),
+    tasks: z.array(taskName),
+    size_bytes: nullable(z.number().int().nonnegative()),
+    memory_bytes: nullable(z.number().int().nonnegative()),
+    status: z.enum(["active", "installed_inactive", "not_installed"]),
+    resident: nullable(z.boolean()),
+    installable: z.boolean(),
+    blocked_reason: nullable(z.string().max(64)),
+    suggested: z.boolean(),
+    suggestion_reason: nullable(z.string().max(256)),
+    license: nullable(z.string().max(128)),
+    license_url: nullable(z.string().url()),
+    license_status: z.enum(["approved", "needs_review"]),
+    restart_required: z.boolean(),
+    benchmark: nullable(
+      z
+        .object({
+          measured_at: z.number(),
+          runs: z.number().int(),
+          median_total_ms: nullable(z.number()),
+          output_tokens_per_second: nullable(z.number()),
+          load_ms: nullable(z.number()),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+const modelsOverview = z
+  .object({
+    mode: z.enum(["mock", "real", "injected"]),
+    runtime_available: z.boolean(),
+    hardware: z
+      .object({
+        platform: nullable(z.string()),
+        ram_bytes: nullable(z.number().int()),
+        available_ram_bytes: nullable(z.number().int()),
+        model_store_free_bytes: nullable(z.number().int()),
+      })
+      .strict(),
+    models: z.array(localModel),
+    uncovered_tasks: z.array(taskName),
+    managed_limit: z.number().int(),
+    is_owner: z.boolean(),
+  })
+  .strict();
+const benchmarkRun = z
+  .object({
+    results: z.array(
+      z
+        .object({
+          model_id: z.string(),
+          ok: z.boolean(),
+          error: nullable(z.string().max(64)),
+          benchmark: z.unknown().optional(),
+        })
+        .strict(),
+    ),
+    overview: modelsOverview,
+  })
+  .strict();
+export type BenchmarkRun = z.infer<typeof benchmarkRun>;
+export type ModelsOverview = z.infer<typeof modelsOverview>;
+export type LocalModel = z.infer<typeof localModel>;
+const installPlan = z
+  .object({
+    model_id: identifier,
+    runtime_tag: z.string(),
+    pinned_digest: z.string().regex(/^[a-f0-9]{64}$/),
+    size_bytes: z.number().int().nonnegative(),
+    required_disk_bytes: z.number().int().positive(),
+    expires_at: z.string(),
+    approval_digest: z.string().regex(/^[a-f0-9]{64}$/),
+  })
+  .strict();
+export type InstallPlan = z.infer<typeof installPlan>;
+const installResult = z
+  .object({
+    status: z.enum(["installed", "failed"]),
+    model_id: z.string(),
+    error: nullable(z.string().max(64)),
+    overview: nullable(modelsOverview),
+  })
+  .strict();
+export type InstallResult = z.infer<typeof installResult>;
+
 export interface ChatApi {
   health(signal?: AbortSignal): Promise<Health>;
   chat(request: ChatRequest, signal?: AbortSignal): Promise<Outcome>;
@@ -339,6 +504,9 @@ export interface ChatApi {
       exact_cache_enabled?: boolean;
       persistent_analytics_enabled?: boolean;
       local_learning_enabled?: boolean;
+      workload_persistence_enabled?: boolean;
+      cloud_preferred_tasks?: string[];
+      task_models?: { task: string; model_id: string }[];
     },
     signal?: AbortSignal,
   ): Promise<Preferences>;
@@ -351,8 +519,21 @@ export interface ChatApi {
   setCloudKey(
     modelId: string,
     apiKey: string,
+    options?: { remember?: boolean },
     signal?: AbortSignal,
   ): Promise<CloudDestinations>;
+  testCloud(modelId: string, signal?: AbortSignal): Promise<CloudTest>;
+  cancelChat(signal?: AbortSignal): Promise<number>;
+  getAuthStatus(signal?: AbortSignal): Promise<AuthStatus>;
+  unclaimedConversations(signal?: AbortSignal): Promise<number>;
+  claimConversations(signal?: AbortSignal): Promise<number>;
+  approveLicense(
+    modelId: string,
+    signal?: AbortSignal,
+  ): Promise<ModelsOverview>;
+  runBenchmark(signal?: AbortSignal): Promise<BenchmarkRun>;
+  getMaskTerms(signal?: AbortSignal): Promise<MaskTerms>;
+  saveMaskTerms(terms: string[], signal?: AbortSignal): Promise<MaskTerms>;
   setCloudModel(
     modelId: string,
     runtimeModel: string,
@@ -395,6 +576,41 @@ export interface ChatApi {
     signal?: AbortSignal,
   ): Promise<number>;
   deleteAllConversations(signal?: AbortSignal): Promise<number>;
+  getAuthMe(signal?: AbortSignal): Promise<AuthUser>;
+  login(
+    username: string,
+    password: string,
+    signal?: AbortSignal,
+  ): Promise<AuthUser>;
+  register(
+    username: string,
+    password: string,
+    signal?: AbortSignal,
+  ): Promise<AuthUser>;
+  logout(signal?: AbortSignal): Promise<AuthUser>;
+  changePassword(
+    currentPassword: string,
+    newPassword: string,
+    signal?: AbortSignal,
+  ): Promise<AuthUser>;
+  getWorkspaceState(signal?: AbortSignal): Promise<WorkspaceState>;
+  saveWorkspaceState(
+    state: WorkspaceState,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceState>;
+  listModels(signal?: AbortSignal): Promise<ModelsOverview>;
+  planModelInstall(modelId: string, signal?: AbortSignal): Promise<InstallPlan>;
+  installModel(
+    modelId: string,
+    approvalDigest: string,
+    signal?: AbortSignal,
+  ): Promise<InstallResult>;
+}
+
+let onUnauthenticated: (() => void) | undefined;
+/** Lets the app return to the sign-in screen when a session expires. */
+export function setUnauthenticatedHandler(handler?: () => void) {
+  onUnauthenticated = handler;
 }
 
 export function createClient(
@@ -412,13 +628,19 @@ export function createClient(
         ? 5000
         : path.endsWith("/approval")
           ? 45000
-          : 135000,
+          : path.endsWith("/install")
+            ? 900000
+            : path.endsWith("/benchmark")
+              ? 600000
+              : 135000,
     );
     const combined = signal ? AbortSignal.any([signal, deadline]) : deadline;
     try {
       const response = await transport(path, {
         method,
-        credentials: "omit",
+        // The httpOnly session cookie must be sent and stored; "omit" made
+        // every request after sign-in anonymous. Same-origin only.
+        credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
         referrerPolicy: "no-referrer",
@@ -432,6 +654,11 @@ export function createClient(
       });
       if (!response.headers.get("content-type")?.startsWith("application/json"))
         throw new ApiError("invalid_response");
+      if (response.status === 429) throw new ApiError("rate_limited");
+      if (response.status === 401) {
+        onUnauthenticated?.();
+        throw new ApiError("unauthenticated");
+      }
       const value: unknown = await response.json();
       if (!response.ok) {
         const parsed = failure.safeParse(value);
@@ -539,12 +766,93 @@ export function createClient(
         parseOk(cloudDestinations),
         signal,
       ),
-    setCloudKey: async (modelId, apiKey, signal) =>
+    setCloudKey: async (modelId, apiKey, options, signal) =>
       request(
         `/api/cloud/${encodeURIComponent(modelId)}/key`,
         "PUT",
-        { api_key: apiKey },
+        { api_key: apiKey, remember: Boolean(options?.remember) },
         parseOk(cloudDestinations),
+        signal,
+      ),
+    testCloud: async (modelId, signal) =>
+      request(
+        `/api/cloud/${encodeURIComponent(modelId)}/test`,
+        "POST",
+        {},
+        parseOk(cloudTest),
+        signal,
+      ),
+    cancelChat: async (signal) =>
+      (
+        await request(
+          "/api/chat/cancel",
+          "POST",
+          {},
+          parseOk(cancelResult),
+          signal,
+        )
+      ).cancelled,
+    getAuthStatus: async (signal) =>
+      request(
+        "/api/auth/status",
+        "GET",
+        undefined,
+        parseOk(authStatus),
+        signal,
+      ),
+    unclaimedConversations: async (signal) =>
+      (
+        await request(
+          "/api/conversations-unclaimed",
+          "GET",
+          undefined,
+          parseOk(countResult),
+          signal,
+        )
+      ).count,
+    claimConversations: async (signal) =>
+      (
+        await request(
+          "/api/conversations-unclaimed/claim",
+          "POST",
+          {},
+          parseOk(countResult),
+          signal,
+        )
+      ).count,
+    approveLicense: async (modelId, signal) => {
+      if (!identifier.safeParse(modelId).success)
+        throw new ApiError("invalid_request");
+      return request(
+        `/api/models/${encodeURIComponent(modelId)}/license`,
+        "POST",
+        {},
+        parseOk(modelsOverview),
+        signal,
+      );
+    },
+    getMaskTerms: async (signal) =>
+      request(
+        "/api/privacy/terms",
+        "GET",
+        undefined,
+        parseOk(maskTerms),
+        signal,
+      ),
+    saveMaskTerms: async (terms, signal) =>
+      request(
+        "/api/privacy/terms",
+        "PUT",
+        { terms },
+        parseOk(maskTerms),
+        signal,
+      ),
+    runBenchmark: async (signal) =>
+      request(
+        "/api/models/benchmark",
+        "POST",
+        {},
+        parseOk(benchmarkRun),
         signal,
       ),
     setCloudModel: async (modelId, runtimeModel, signal) =>
@@ -643,5 +951,67 @@ export function createClient(
         parseOk(cloudDestinations),
         signal,
       ),
+    getAuthMe: async (signal) =>
+      request("/api/auth/me", "GET", undefined, parseOk(authUser), signal),
+    login: async (username, password, signal) =>
+      request(
+        "/api/auth/login",
+        "POST",
+        { username, password },
+        parseOk(authUser),
+        signal,
+      ),
+    register: async (username, password, signal) =>
+      request(
+        "/api/auth/register",
+        "POST",
+        { username, password },
+        parseOk(authUser),
+        signal,
+      ),
+    logout: async (signal) =>
+      request("/api/auth/logout", "POST", {}, parseOk(authUser), signal),
+    changePassword: async (currentPassword, newPassword, signal) =>
+      request(
+        "/api/auth/password",
+        "POST",
+        { current_password: currentPassword, new_password: newPassword },
+        parseOk(authUser),
+        signal,
+      ),
+    getWorkspaceState: async (signal) =>
+      request(
+        "/api/auth/state",
+        "GET",
+        undefined,
+        parseOk(workspaceState),
+        signal,
+      ),
+    saveWorkspaceState: async (state, signal) =>
+      request("/api/auth/state", "PUT", state, parseOk(workspaceState), signal),
+    listModels: async (signal) =>
+      request("/api/models", "GET", undefined, parseOk(modelsOverview), signal),
+    planModelInstall: async (modelId, signal) => {
+      if (!identifier.safeParse(modelId).success)
+        throw new ApiError("invalid_request");
+      return request(
+        `/api/models/${encodeURIComponent(modelId)}/plan`,
+        "POST",
+        {},
+        parseOk(installPlan),
+        signal,
+      );
+    },
+    installModel: async (modelId, approvalDigest, signal) => {
+      if (!identifier.safeParse(modelId).success)
+        throw new ApiError("invalid_request");
+      return request(
+        `/api/models/${encodeURIComponent(modelId)}/install`,
+        "POST",
+        { approval_digest: approvalDigest },
+        parseOk(installResult),
+        signal,
+      );
+    },
   };
 }

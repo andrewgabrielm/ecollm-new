@@ -269,6 +269,78 @@ general model was still cold. This is the weights behaving as specified rather t
 a defect, but it means routing is not fully stable until Step 12 benchmarking
 supplies real per-task quality.
 
+## Accounts, cloud routing, model switching and in-app installs (2026-12-01)
+
+Owner request: login with session state across sign-ins, UI usability, reliable
+model switching, SLM suggestions with in-app pulls, cloud routing fix, end-to-end
+test report. Evidence below is **mock/in-process** unless marked otherwise.
+
+| Area | Defect found | Fix |
+| --- | --- | --- |
+| Login | Browser client sent every request with `credentials: "omit"`, so the httpOnly session cookie was never stored or sent: sign-in "succeeded" and the next call was anonymous (401). | `credentials: "same-origin"`; any 401 returns to the sign-in page. |
+| Session state | Nothing per-user survived a re-login; conversations were global, readable/overwritable/deletable by id with no session; pruning was global. | Migration 9: `conversations.user_id`, `user_state`. Every conversation route requires a session and is owner-scoped; pruning is per owner; pre-account rows go to the first account. `GET/PUT /api/auth/state` stores mode, sensitivity, task hint and last conversation id only (no text). UI restores them at sign-in and clears the transcript on sign-out. |
+| Write routes | Preferences, cloud keys/destinations and cache/telemetry deletion needed only the proxy write token. | All require a session as well. |
+| Cloud routing | `_cloud_model_id` chose the first *keyed* destination even with no model chosen (always `unavailable`), and the synthetic `mock-cloud` outranked a ready owner provider; unusable cloud surfaced as `policy_blocked`. | Ready (key + model) owner providers first; unusable cloud returns `unavailable` before the gate (fallback returns the local error). |
+| Model switching | At the resident limit the preflight refused the second model, so the cascade silently answered with the loaded one. | Preflight refreshes, then frees memory held by other idle **catalog** models via Ollama `keep_alive: 0` (never deletes, never touches non-catalog models), injected from the orchestrator. Fails closed with zero runtime calls on low/unknown memory, unknown residency or ineligible targets. |
+| SLM suggestions / pulls | None in the app. | `GET /api/models` (status, residency, hardware fit, uncovered tasks, suggestions) and `POST /api/models/{id}/plan` → `/install` reusing the bound, digest-verified Step 09 flow; single-use 10-minute plan; installed model activated without restart. Mock mode refuses installs. |
+| UI | — | Full-page sign-in/registration (confirm password, show/hide), account menu, composer mode switcher and task picker, Models panel with review-then-download dialog, honest storage notes. |
+
+Observed in this Windows checkout (no root `.venv`, `uv` or `make`; installing them was declined by the session's permission policy, so commands ran with the owner's existing global Python 3.14 and runtime deps, and pytest was unavailable):
+
+- Frontend (`npx tsc --noEmit`, `vite build`, `vitest run`): **74 passed / 0 failed** (67 existing + 7 new in `tests/auth.test.tsx`); Prettier clean for `src`/`tests`.
+- `scripts/smoke.py` in-process: anonymous chat 401, login 200, local A/B 200, cascade 200, PII restored, approval 202→200, replay 409, decline 200, write guard 403, host guard 400, pending 0.
+- `scripts/ui_mock_driver.py` piped requests: signed-in `auth/me`, chat 200, `PUT auth/state` 200, `GET models` 200.
+- Backend tests executed through a pytest stand-in shim (not pytest; parametrized cases with multi-name arguments and fixtures other than `tmp_path`/`monkeypatch` were skipped): new `test_accounts_routing_models` **8/8**; `test_cloud_routes` 27/27, `integration/test_chat_api` 39/39 (caplog tests skipped), `test_step09` 46/46, `test_dispatch_boundary` 23/23, `privacy/test_policy_gate` 56/56, `test_conversation_store` 13/13, `test_chat_lifetime` 8/8, `test_guarded_dispatch` 21/21, `test_validators` 42/42, plus config/contracts/deadline/classifier/rule-router suites all passing. Failures seen are environmental or shim artifacts, in files this change did not touch: Windows symlink privilege (`test_storage` ×5), `.venv`/socket-plugin checks (`test_bootstrap` ×3), hardware-probe monkeypatching (`test_hardware` ×3), shim parametrize/package-import gaps (`privacy/test_engine` ×5, `test_conversation` ×1). Two expectations were updated deliberately: the OpenAPI path set (auth + models routes) and keyless-cloud fallback now returning the local error (502) instead of `policy_blocked` (403).
+- NOT_RUN: `make lint test test-privacy test-ui smoke`, mypy, Ruff, Playwright (needs `.venv/bin/python`), real Ollama/cloud calls, real install.
+
+## Approved improvements A–F (2026-12-01)
+
+| Item | Change |
+| --- | --- |
+| A1 queue / Stop | Requests wait for a generation slot (queue 8, 120 s) instead of failing "unavailable" while a generation runs. `POST /api/chat/cancel` cancels the account's running task; the runtime HTTP request closes so Ollama stops. |
+| A2 errors | Cloud-related failures show "Open cloud settings"; 429 sign-in lockout has its own message. |
+| B3 keys | Opt-in "Remember on this device": key encrypted with Windows DPAPI (`backend/storage/cloud_credentials.py`, migration 10); chosen model always persisted, incl. the seed Groq destination. Plaintext never on disk (verified). Elsewhere keys stay session-only. |
+| B4 setup | Per-provider card: key → model → Test connection (`POST /api/cloud/{id}/test`, lists models, sends no prompt); Ready / In use badges. |
+| B5 routing | Per-task "Prefer cloud" (Ask first / Auto cloud only); gate authorizes CLOUD_PREFERRED for owner-chosen tasks; hard blocks, approval and key checks unchanged; cloud failure or block answers locally. `policy.yaml` unchanged. |
+| B6 failover | Next ready provider tried once each, only in auto/cloud-only (never ask-first, where approval binds one destination). Owner-approved relaxation of "no cloud retry". |
+| C7/C8 UI | Tabbed settings (Chat, Routing, Cloud, Models, Privacy & storage, Analytics, Account); per-answer task + "switched model" chips; composer model override. |
+| D9–D11 models | Per-task model pins; on-device speed benchmark (timings only, `model_benchmarks`); `catalog_candidates.yaml` with registry-verified digests for phi4-mini, llama3.2:3b, gemma3:4b/1b — installable only after owner license approval bound to digest. |
+| E12–E15 accounts | Preferences/analytics/saving per account; learned router reports "rules" when no artifact exists and the toggle is disabled until one does; first account is owner, only owner creates accounts; 5 failed sign-ins → 60 s lock; owner can claim pre-account conversations. |
+| F16 privacy | IP detections must parse as real addresses (Python `[::-1]` was masked as IPv6). |
+| Test safety | Tests no longer touch `var/broker.sqlite3` (conftest temp DB). My earlier probe accounts and a synthetic profile were removed from the real DB. |
+
+Evidence (this Windows checkout, global Python 3.14, no pytest/.venv):
+- Frontend: `tsc` clean, `vitest` **76/76**, build OK.
+- Backend via stand-in runner: new `test_improvements.py` **8/8**, `test_accounts_routing_models` 8/8, `integration/test_chat_api` 39/39, `test_cloud_routes` 27/27, `test_step09` 46/46, `test_conversation_store` 13/13, `privacy/test_policy_gate` 56/56, dispatch boundary 23/23; remaining failures are the known Windows symlink / shim gaps.
+- Real Ollama + Chrome, scratch DB (real DB verified unchanged): 4 consecutive prompts with switching general→coder→general, no false IP masking, Stop then next answer in 1.9 s, composer override, cloud-error → Cloud tab, on-device benchmark ~29–34 tok/s, owner creates guest, guest isolated, owner's conversation and mode restored on sign-in.
+- NOT_RUN: a real cloud provider call (no key), a real model download, pytest/mypy/ruff/Playwright via `make`.
+
+## Classifier accuracy and always-mask words (2026-12-02)
+
+**Classifier.** `backend/broker/classifier.py` now sums weighted keyword signals per task
+(ties keep the old precedence) instead of first-match-wins. Measured offline with
+`scripts/eval_classifier.py` (`make eval-classifier`), all sets invented:
+
+| Set | Old rules | New rules | Note |
+| --- | --- | --- | --- |
+| 300 benchmark tasks | 76.3% | 100% | |
+| 136 everyday messages (`classifier_eval.json`) | 47.9% | 100% | used for tuning: optimistic |
+| 33 held-out messages (`classifier_heldout.json`) | 39.4% | **75.8%** | written after tuning, never tuned against |
+
+The first held-out set (42 messages; new rules 64.3%, old 31.0%) was then used for tuning
+and folded into the tuning set. Remaining held-out misses include true ambiguity ("What
+do pandas eat?" → code) and option-style classification. `tests/test_classifier_accuracy.py`
+pins floors (benchmark ≥97%, tuning ≥95%, held-out ≥70%); all 23 pinned precedence cases pass.
+
+**Always-mask words.** Per-account list (`/api/privacy/terms`, Settings → Privacy & storage)
+masked as `CUSTOM_TERM` via `backend/privacy/custom_terms.py`; whole-word, case-insensitive,
+≤200 terms of 2–100 chars; DPAPI-encrypted in `user_mask_terms` (migration 11), memory-only
+off Windows. `tests/test_mask_terms.py` 4/4 (model input, restoration, cloud preview, telemetry,
+per-account isolation, validation without echo). Real Presidio + Ollama, scratch DB: listed
+names never reached the model; the 1.5B model wrote "[Recipient's Name]" instead of
+repeating the placeholder, so nothing was restored in that answer (privacy held; usability
+limitation). Frontend 79/79, build and Prettier clean.
+
 ## Manual execution requirements
 
 **Step 09 owner checkpoint (current).** Ollama must be running on 127.0.0.1:11434 (`brew services start ollama`, or `ollama serve` in another terminal). From the project root:
@@ -376,3 +448,23 @@ Expected: first command records the versioned optional asset in `pyproject.toml`
 - Policy authorization, guarded dispatch, pure ranking, full mock request handling/local cascade, protected API routes, actual OpenAPI and minimal React UI now exist. Real-runtime wiring/hardware probes, lifecycle operations and ML/cache/persistence behavior remain later-step work. A digest-valid structural payload without the sanitizer issuance seal remains untrusted.
 - Step 06 runtime reconciliation was tested with supplied synthetic inventories, not a real runtime. Real inference/quality/speed/hardware behavior is unverified. Unknowns remain explicit; the default latency reference clips all default fixture latencies equally and is a documented configurable ranking hypothesis.
 - Owner API/Vite startup is reported and live read-only API/proxy health verified. The full owner chat/approval/expiry walkthrough remains pending. Actual mock in-process HTTP/browser tests and screenshots passed; they do not establish real-model quality, hardware performance or trained NER accuracy. Preserve the safe error boundary when adding routes: raw Pydantic `.errors()`/`.json()` may include input despite safe string representations.
+
+## Desktop packaging (branch `desktop-app`, 2026-12-02)
+
+- Added `backend/paths.py` (`ECOLM_DATA_DIR`, default `var/`), `desktop/` shell (pywebview window, same-origin token injection, static UI with CSP, single-instance mutex, copy-only import of `var/`), PyInstaller spec and `desktop\build.cmd`.
+- Observed (mock, headless `python -m desktop.app --mock --no-window`, temp data dir): UI 200 with CSP, SPA fallback 200, `/api/health` mode=mock, same-origin write 200, origin-less / foreign-origin writes 403, `..` traversal served index only.
+- New tests `tests/desktop_shell/test_shell.py`: 7/7 via the stand-in runner (pytest not installed).
+- Regression check, stand-in runner, branch vs `main`: identical results; the same 12 tests fail on both (runner limitations / missing `.venv`).
+- Toolchain, installed with owner approval: uv 0.13.12 (user-level), CPython 3.11.18, root `.venv`. `uv sync --extra privacy-model --extra desktop` updated `uv.lock` (pywebview 5.4, pyinstaller 6.16.0).
+- Real pytest in `.venv`, default addopts: `main` 274 failed / 843 passed; branch 279 failed / 845 passed. The difference is the 7 new tests: 5 hit the same Windows block, 2 pass. On Windows, `--disable-socket` blocks the asyncio event loop's internal socketpair.
+- Diagnostic run without `--disable-socket` (mocks only): 17 failed / 1107 passed / 2 errors. The same 17 + 2 fail on `main`: symlink privilege, Unix-socket bridge, and the expected `test_network_is_disabled`. Desktop tests: 7/7.
+- Ruff: clean on the changed files. Mypy: clean on the changed files apart from 2 errors that were already there (`scorers/code.py` setrlimit on Windows, `model_routes.py:355`). Also fixed a variable-shadowing type error in `api/main.py`.
+- Native window (`python -m desktop --mock`): opened and showed the account setup page.
+- `desktop\build.cmd` → `dist\ecolm\ecolm.exe`, 300 MB folder. The first build crashed silently: the windowed exe has no stdout, so uvicorn logging failed. Fixed by writing to `<data>\desktop.log`.
+- Built exe, headless, temp data dirs. Mock: health ok, UI 200. Real: mode=real, privacy_analyzer=local_preloaded, 2 local models (Ollama 0.32.5). Real chat: register/login → local_only prompt with a synthetic phone number → PHONE_NUMBER count 1, routed local to qwen25-1-5b, value restored in the answer.
+- NOT_RUN: installer (Inno/MSIX), code signing, built exe with a window (only the source run was shown in a window), `--import-from` against the real `var/`.
+- Installer: Inno Setup 6, installed per-user via winget. `desktop\build-installer.cmd` → `dist\installer\ecolm-setup-0.1.0.exe` (76 MB).
+  - Observed, silent run into a temp dir: install exit 0; exe, uninstaller, Start-menu shortcut and HKCU uninstall entry all present.
+  - The installed exe served /api/health with mode=real, privacy_analyzer=local_preloaded and 2 local models.
+  - Silent uninstall: exit 0; files and shortcuts removed; data dir kept.
+  - NOT_RUN: the interactive dialogs (missing-Ollama notice, delete-data prompt), the wizard UI, and code signing.

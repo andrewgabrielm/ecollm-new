@@ -58,7 +58,7 @@ def test_no_destinations_by_default(tmp_path: Path) -> None:
         async with _client(tmp_path) as (_, http):
             response = await http.get("/api/cloud")
             assert response.status_code == 200
-            assert response.json() == {"destinations": []}
+            assert response.json()["destinations"] == []
 
     asyncio.run(scenario())
 

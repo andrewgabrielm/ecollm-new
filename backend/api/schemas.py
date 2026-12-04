@@ -62,6 +62,9 @@ class ChatRequest(ContractModel):
     options: GenerationOptions = Field(default_factory=GenerationOptions)
     sensitivity_scope: SensitivityScope = SensitivityScope.UNSPECIFIED
     constraints: ResponseConstraints = Field(default_factory=ResponseConstraints, repr=False)
+    # Owner override: try this eligible local model first. Unknown/ineligible
+    # ids are ignored (rules still decide); it never bypasses the policy gate.
+    preferred_model_id: Identifier | None = None
 
     @field_validator("prompt")
     @classmethod
@@ -218,12 +221,20 @@ class HealthResponse(ContractModel):
     notice: Literal["ollama_unavailable_using_mock"] | None = None
 
 
+class TaskModelChoice(ContractModel):
+    task: TaskCategory
+    model_id: Identifier
+
+
 class PreferencesResponse(ContractModel):
     exact_cache_enabled: StrictBool = False
     persistent_analytics_enabled: StrictBool = False
     local_learning_enabled: StrictBool = False
     workload_persistence_enabled: StrictBool = False
     mode: ExecutionMode = ExecutionMode.LOCAL_ONLY
+    cloud_preferred_tasks: tuple[TaskCategory, ...] = ()
+    task_models: tuple[TaskModelChoice, ...] = ()
+    learned_router_available: StrictBool = False
 
 
 class PreferencesUpdateRequest(ContractModel):
@@ -231,6 +242,8 @@ class PreferencesUpdateRequest(ContractModel):
     persistent_analytics_enabled: StrictBool | None = None
     local_learning_enabled: StrictBool | None = None
     workload_persistence_enabled: StrictBool | None = None
+    cloud_preferred_tasks: tuple[TaskCategory, ...] | None = Field(default=None, max_length=7)
+    task_models: tuple[TaskModelChoice, ...] | None = Field(default=None, max_length=7)
 
 
 class CatalogModel(ContractModel):
@@ -257,15 +270,31 @@ class CloudDestinationInfo(ContractModel):
     endpoint: StrictStr
     runtime_model: StrictStr | None = Field(default=None, min_length=1, max_length=128)
     key_available: StrictBool
-    key_source: Literal["env", "runtime", "none"]
+    key_source: Literal["env", "runtime", "stored", "none"]
+    # Key and model both present: requests can actually be dispatched here.
+    ready: StrictBool = False
+    # The destination a cloud request would use right now.
+    active: StrictBool = False
+    key_remembered: StrictBool = False
 
 
 class CloudDestinationsResponse(ContractModel):
     destinations: tuple[CloudDestinationInfo, ...] = ()
+    remember_supported: StrictBool = False
+
+
+class CloudTestResult(ContractModel):
+    model_id: Identifier
+    ok: StrictBool
+    # Fixed identifiers only: no_key, no_model, unreachable, model_not_listed.
+    problem: StrictStr | None = None
+    models_available: int = Field(default=0, ge=0, strict=True)
 
 
 class CloudApiKeyUpdate(ContractModel):
     api_key: StrictStr = Field(min_length=1, max_length=512, repr=False)
+    # Opt-in: encrypt with the OS user secret store and restore at startup.
+    remember: StrictBool = False
 
 
 class CloudPresetInfo(ContractModel):
@@ -343,3 +372,50 @@ class MetricsResponse(ContractModel):
     persistence_enabled: Literal[False] = False
     learned_router_enabled: Literal[False] = False
     estimated_cost_usd: None = None
+
+
+class AuthCredentials(ContractModel):
+    username: StrictStr = Field(min_length=1, max_length=64)
+    password: StrictStr = Field(min_length=8, max_length=256, repr=False)
+
+
+class AuthUserResponse(ContractModel):
+    authenticated: StrictBool
+    user_id: UUID | None = None
+    username: StrictStr | None = None
+    created_at: float | None = Field(default=None, ge=0, strict=True)
+    last_login_at: float | None = Field(default=None, ge=0, strict=True)
+    is_owner: StrictBool | None = None
+
+
+class PasswordChangeRequest(ContractModel):
+    current_password: StrictStr = Field(min_length=1, max_length=256, repr=False)
+    new_password: StrictStr = Field(min_length=8, max_length=256, repr=False)
+
+
+class AuthStatusResponse(ContractModel):
+    # Open only until the first (owner) account exists; afterwards the owner
+    # creates further accounts while signed in.
+    registration_open: StrictBool
+    has_users: StrictBool
+
+
+class ChatCancelResponse(ContractModel):
+    cancelled: int = Field(ge=0, strict=True)
+
+
+class UnclaimedConversationsResponse(ContractModel):
+    count: int = Field(ge=0, strict=True)
+
+
+class MaskTermsResponse(ContractModel):
+    # The account's own list, returned only to that signed-in account.
+    terms: tuple[StrictStr, ...] = Field(default=(), max_length=200, repr=False)
+    # False where no OS secret store exists: the list lasts until restart.
+    persisted: StrictBool = False
+
+
+class MaskTermsUpdate(ContractModel):
+    terms: tuple[Annotated[StrictStr, Field(max_length=200)], ...] = Field(
+        max_length=200, repr=False
+    )

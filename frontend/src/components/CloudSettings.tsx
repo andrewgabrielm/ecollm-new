@@ -5,9 +5,23 @@ import type {
   CloudDestinations,
   CloudModelOptions,
   CloudPreset,
+  CloudTest,
 } from "../api/client";
 
-type Status = "idle" | "loading" | "ready" | "error";
+const problems: Record<string, string> = {
+  no_key: "No API key saved yet.",
+  no_model: "Key works. Choose a model to finish setup.",
+  unreachable:
+    "Could not reach the provider with this key. Check the key and your connection.",
+  model_not_listed: "The chosen model is not available to this key.",
+  unknown_provider: "This provider no longer exists.",
+};
+
+function statusOf(row: CloudDestinationInfo) {
+  if (row.ready) return { label: "Ready", tone: "ok" };
+  if (row.key_available) return { label: "Needs a model", tone: "warn" };
+  return { label: "Needs a key", tone: "muted" };
+}
 
 export function CloudSettings({
   api,
@@ -17,32 +31,35 @@ export function CloudSettings({
   connection: "checking" | "ready" | "offline";
 }) {
   const [summary, setSummary] = useState<CloudDestinations | null>(null);
-  const [status, setStatus] = useState<Status>("idle");
+  const [failed, setFailed] = useState(false);
   const [notice, setNotice] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [remember, setRemember] = useState<Record<string, boolean>>({});
   const [options, setOptions] = useState<Record<string, CloudModelOptions>>({});
+  const [tests, setTests] = useState<Record<string, CloudTest>>({});
   const [busy, setBusy] = useState<Record<string, boolean>>({});
-  const [adding, setAdding] = useState(false);
   const [presets, setPresets] = useState<CloudPreset[]>([]);
   const [chosen, setChosen] = useState("");
   const [form, setForm] = useState({ display_name: "", endpoint: "" });
+  const [adding, setAdding] = useState(false);
   const mounted = useRef(true);
+
+  const working = (id: string, value: boolean) =>
+    setBusy((previous) => ({ ...previous, [id]: value }));
 
   const load = useCallback(async () => {
     if (connection !== "ready") return;
-    setStatus("loading");
     try {
       const [data, available] = await Promise.all([
         api.getCloudDestinations(),
         api.listCloudPresets().catch(() => [] as CloudPreset[]),
       ]);
-      if (mounted.current) {
-        setSummary(data);
-        setPresets(available);
-        setStatus("ready");
-      }
+      if (!mounted.current) return;
+      setSummary(data);
+      setPresets(available);
+      setFailed(false);
     } catch {
-      if (mounted.current) setStatus("error");
+      if (mounted.current) setFailed(true);
     }
   }, [api, connection]);
 
@@ -54,27 +71,26 @@ export function CloudSettings({
     };
   }, [load]);
 
-  // Asking the destination which models a key can reach spends that key, so it
-  // only runs once a key is actually present.
+  // Listing models uses the key (no prompt is sent), so only once one exists.
   const loadModels = useCallback(
     async (modelId: string) => {
-      setBusy((previous) => ({ ...previous, [modelId]: true }));
+      working(modelId, true);
       try {
         const data = await api.listCloudModels(modelId);
-        if (mounted.current) {
+        if (mounted.current)
           setOptions((previous) => ({ ...previous, [modelId]: data }));
-          if (!data.reachable) {
-            setNotice(
-              `Could not list models for ${modelId}. Check the key, then retry.`,
-            );
-          }
-        }
       } catch {
-        if (mounted.current) setNotice(`Could not list models for ${modelId}.`);
+        if (mounted.current)
+          setOptions((previous) => ({
+            ...previous,
+            [modelId]: {
+              model_id: modelId,
+              models: [],
+              reachable: false,
+            },
+          }));
       } finally {
-        if (mounted.current) {
-          setBusy((previous) => ({ ...previous, [modelId]: false }));
-        }
+        if (mounted.current) working(modelId, false);
       }
     },
     [api],
@@ -82,80 +98,90 @@ export function CloudSettings({
 
   useEffect(() => {
     for (const row of summary?.destinations ?? []) {
-      if (row.key_available && options[row.model_id] === undefined) {
+      if (row.key_available && options[row.model_id] === undefined)
         void loadModels(row.model_id);
-      }
     }
   }, [summary, options, loadModels]);
 
   async function saveKey(modelId: string) {
-    const draft = drafts[modelId] ?? "";
-    if (!draft) {
-      setNotice("Paste an API key before saving.");
-      return;
-    }
-    setBusy((previous) => ({ ...previous, [modelId]: true }));
+    const draft = (drafts[modelId] ?? "").trim();
+    if (!draft) return;
+    working(modelId, true);
     setNotice("");
     try {
-      const data = await api.setCloudKey(modelId, draft);
-      if (mounted.current) {
-        setSummary(data);
-        setDrafts((previous) => ({ ...previous, [modelId]: "" }));
-        setOptions((previous) => {
-          const next = { ...previous };
-          delete next[modelId];
-          return next;
-        });
-        setNotice(`Key saved for ${modelId}. Now choose a model.`);
-      }
+      const data = await api.setCloudKey(modelId, draft, {
+        remember: Boolean(remember[modelId]),
+      });
+      if (!mounted.current) return;
+      setSummary(data);
+      setDrafts((previous) => ({ ...previous, [modelId]: "" }));
+      setOptions((previous) => {
+        const next = { ...previous };
+        delete next[modelId];
+        return next;
+      });
+      setTests((previous) => {
+        const next = { ...previous };
+        delete next[modelId];
+        return next;
+      });
     } catch {
-      if (mounted.current) setNotice("Could not save key.");
+      if (mounted.current)
+        setNotice("That key was rejected. Keys are one line with no spaces.");
     } finally {
-      if (mounted.current) {
-        setBusy((previous) => ({ ...previous, [modelId]: false }));
-      }
+      if (mounted.current) working(modelId, false);
     }
   }
 
   async function chooseModel(modelId: string, runtimeModel: string) {
     if (!runtimeModel) return;
-    setBusy((previous) => ({ ...previous, [modelId]: true }));
+    working(modelId, true);
     setNotice("");
     try {
       const data = await api.setCloudModel(modelId, runtimeModel);
-      if (mounted.current) {
-        setSummary(data);
-        setNotice(`${modelId} will use ${runtimeModel}.`);
-      }
+      if (!mounted.current) return;
+      setSummary(data);
+      await test(modelId);
     } catch {
       if (mounted.current) setNotice("Could not select that model.");
     } finally {
-      if (mounted.current) {
-        setBusy((previous) => ({ ...previous, [modelId]: false }));
-      }
+      if (mounted.current) working(modelId, false);
+    }
+  }
+
+  async function test(modelId: string) {
+    working(modelId, true);
+    try {
+      const result = await api.testCloud(modelId);
+      if (mounted.current)
+        setTests((previous) => ({ ...previous, [modelId]: result }));
+    } catch {
+      if (mounted.current) setNotice("The connection test could not run.");
+    } finally {
+      if (mounted.current) working(modelId, false);
     }
   }
 
   async function clearKey(modelId: string) {
-    setBusy((previous) => ({ ...previous, [modelId]: true }));
-    setNotice("");
+    working(modelId, true);
     try {
       const data = await api.clearCloudKey(modelId);
-      if (mounted.current) {
-        setSummary(data);
-        setOptions((previous) => {
-          const next = { ...previous };
-          delete next[modelId];
-          return next;
-        });
-        setNotice(`Cleared key for ${modelId}.`);
-      }
+      if (!mounted.current) return;
+      setSummary(data);
+      setOptions((previous) => {
+        const next = { ...previous };
+        delete next[modelId];
+        return next;
+      });
+      setTests((previous) => {
+        const next = { ...previous };
+        delete next[modelId];
+        return next;
+      });
     } catch {
-      if (mounted.current) setNotice("Could not clear key.");
+      if (mounted.current) setNotice("Could not remove the key.");
     } finally {
-      if (mounted.current) {
-        setBusy((previous) => ({ ...previous, [modelId]: false }));
-      }
+      if (mounted.current) working(modelId, false);
     }
   }
 
@@ -164,7 +190,7 @@ export function CloudSettings({
     const name = preset ? preset.display_name : form.display_name.trim();
     const endpoint = preset ? preset.endpoint : form.endpoint.trim();
     if (!name || !endpoint) {
-      setNotice("A provider needs a name and an endpoint.");
+      setNotice("Choose a provider, or give a custom one a name and endpoint.");
       return;
     }
     const slug = preset
@@ -189,265 +215,274 @@ export function CloudSettings({
           ? preset.health_endpoint
           : endpoint.replace(/\/chat\/completions$/, "/models"),
       });
-      if (mounted.current) {
-        setSummary(data);
-        setForm({ display_name: "", endpoint: "" });
-        setChosen("");
-        setPresets((previous) =>
-          previous.filter((item) => item.model_id !== slug),
-        );
-        setNotice(`Added ${name}. Paste its key to continue.`);
-      }
+      if (!mounted.current) return;
+      setSummary(data);
+      setForm({ display_name: "", endpoint: "" });
+      setChosen("");
+      setPresets((previous) =>
+        previous.filter((item) => item.model_id !== slug),
+      );
+      setNotice(`Added ${name}. Paste its API key below.`);
     } catch {
-      if (mounted.current) {
-        setNotice("Could not add that provider. It must be an https endpoint.");
-      }
+      if (mounted.current)
+        setNotice(
+          "Could not add that provider. It needs an https …/chat/completions endpoint.",
+        );
     } finally {
       if (mounted.current) setAdding(false);
     }
   }
 
   async function removeDestination(modelId: string) {
-    setBusy((previous) => ({ ...previous, [modelId]: true }));
+    working(modelId, true);
     try {
       const data = await api.removeCloudDestination(modelId);
       if (mounted.current) setSummary(data);
     } catch {
-      if (mounted.current) {
-        setNotice("That provider is built in and cannot be removed.");
-      }
+      if (mounted.current)
+        setNotice(
+          "Built-in providers cannot be removed; remove the key instead.",
+        );
     } finally {
-      if (mounted.current) {
-        setBusy((previous) => ({ ...previous, [modelId]: false }));
-      }
+      if (mounted.current) working(modelId, false);
     }
   }
 
-  if (connection !== "ready" || status === "idle" || status === "loading") {
-    return null;
-  }
-  if (status === "error" || !summary) {
+  if (connection !== "ready") return null;
+  if (failed)
     return (
-      <section className="cloud-panel">
-        <span className="eyebrow">Cloud providers</span>
-        <p className="field-note">Could not load cloud destinations.</p>
-      </section>
-    );
-  }
-  return (
-    <section className="cloud-panel">
-      <span className="eyebrow">Cloud providers</span>
-      <p className="field-note">
-        Paste a key, then pick from the models that key can actually reach. Keys
-        live in process memory only, are never written to disk or echoed back,
-        and clear on restart. Local models answer first; cloud only runs on
-        local failure when the mode allows it.
-      </p>
-      <ul className="cloud-list">
-        {summary.destinations.map((row) => (
-          <li key={row.model_id} data-testid={`cloud-${row.model_id}`}>
-            <div className="cloud-header">
-              <strong>{row.display_name}</strong>
-              <span className="meta">
-                {row.runtime_model ?? "no model chosen"}
-              </span>
-            </div>
-            <KeyRow
-              row={row}
-              draft={drafts[row.model_id] ?? ""}
-              options={options[row.model_id]}
-              busy={busy[row.model_id] === true}
-              onDraft={(value) =>
-                setDrafts((previous) => ({
-                  ...previous,
-                  [row.model_id]: value,
-                }))
-              }
-              onSave={() => void saveKey(row.model_id)}
-              onClear={() => void clearKey(row.model_id)}
-              onChoose={(value) => void chooseModel(row.model_id, value)}
-              onReload={() => void loadModels(row.model_id)}
-              onRemove={() => void removeDestination(row.model_id)}
-            />
-          </li>
-        ))}
-      </ul>
-      <details className="add-provider">
-        <summary>Add a provider</summary>
-        <p className="field-note">
-          Pick a provider, or choose Other for any OpenAI-compatible
-          <code> /chat/completions</code> endpoint. Adding one widens where
-          sanitized text may be sent, so only add endpoints you trust.
-        </p>
-        <label className="cloud-input">
-          <span className="sr-only">Provider</span>
-          <select
-            value={chosen}
-            onChange={(event) => setChosen(event.target.value)}
-            disabled={adding}
-          >
-            <option value="">Choose a provider…</option>
-            {presets.map((item) => (
-              <option key={item.model_id} value={item.model_id}>
-                {item.display_name}
-              </option>
-            ))}
-            <option value="other">Other…</option>
-          </select>
-        </label>
-        {presets.find((item) => item.model_id === chosen)?.note && (
-          <p className="field-note">
-            {presets.find((item) => item.model_id === chosen)?.note}
-          </p>
-        )}
-        {chosen === "other" && (
-          <>
-            <label className="cloud-input">
-              <span className="sr-only">Provider name</span>
-              <input
-                type="text"
-                placeholder="Provider name"
-                value={form.display_name}
-                onChange={(event) =>
-                  setForm((previous) => ({
-                    ...previous,
-                    display_name: event.target.value,
-                  }))
-                }
-                maxLength={64}
-                disabled={adding}
-              />
-            </label>
-            <label className="cloud-input">
-              <span className="sr-only">Chat completions endpoint</span>
-              <input
-                type="url"
-                placeholder="https://api.example.com/v1/chat/completions"
-                value={form.endpoint}
-                onChange={(event) =>
-                  setForm((previous) => ({
-                    ...previous,
-                    endpoint: event.target.value,
-                  }))
-                }
-                maxLength={2048}
-                disabled={adding}
-              />
-            </label>
-          </>
-        )}
-        <button
-          className="quiet small"
-          onClick={() => void addDestination()}
-          disabled={
-            adding ||
-            !chosen ||
-            (chosen === "other" &&
-              (!form.display_name.trim() || !form.endpoint.trim()))
-          }
-        >
-          {adding ? "Adding…" : "Add provider"}
+      <div className="error" role="alert">
+        Cloud settings could not be loaded.{" "}
+        <button className="quiet" onClick={() => void load()}>
+          Retry
         </button>
-      </details>
+      </div>
+    );
+  if (!summary) return <p className="field-note">Loading cloud providers…</p>;
+
+  const active = summary.destinations.find((row) => row.active);
+
+  return (
+    <section className="cloud-panel" aria-labelledby="cloud-title">
+      <h3 id="cloud-title">Cloud providers</h3>
+      <p className="field-note">
+        Cloud is only used when your privacy mode allows it. Personal details
+        are masked before anything is sent, and card/SSN numbers never leave
+        this device.
+      </p>
+      <div
+        className={active ? "cloud-summary ok" : "cloud-summary"}
+        role="status"
+      >
+        {active
+          ? `Cloud requests go to ${active.display_name} (${active.runtime_model}).`
+          : "No provider is ready yet. Add a key and choose a model below."}
+      </div>
       {notice && (
         <p className="settings-notice" role="status">
           {notice}
         </p>
       )}
-    </section>
-  );
-}
-
-function KeyRow({
-  row,
-  draft,
-  options,
-  busy,
-  onDraft,
-  onSave,
-  onClear,
-  onChoose,
-  onReload,
-  onRemove,
-}: {
-  row: CloudDestinationInfo;
-  draft: string;
-  options: CloudModelOptions | undefined;
-  busy: boolean;
-  onDraft: (value: string) => void;
-  onSave: () => void;
-  onClear: () => void;
-  onChoose: (value: string) => void;
-  onReload: () => void;
-  onRemove: () => void;
-}) {
-  const stateLabel =
-    row.key_source === "env"
-      ? "key loaded from environment"
-      : row.key_source === "runtime"
-        ? "key set this session"
-        : "no key set";
-  return (
-    <div className="cloud-key-row">
-      <span className="cloud-state" data-source={row.key_source}>
-        {stateLabel}
-      </span>
-      {!row.key_available ? (
-        <div className="cloud-key-controls">
-          <label className="cloud-input">
-            <span className="sr-only">API key for {row.display_name}</span>
+      <ul className="cloud-list">
+        {summary.destinations.map((row) => {
+          const state = statusOf(row);
+          const listed = options[row.model_id];
+          const result = tests[row.model_id];
+          const isBusy = Boolean(busy[row.model_id]);
+          return (
+            <li key={row.model_id} className="cloud-card">
+              <header className="cloud-card-head">
+                <strong>{row.display_name}</strong>
+                <span className={`badge badge-${state.tone}`}>
+                  {state.label}
+                </span>
+                {row.active && <span className="badge badge-ok">In use</span>}
+              </header>
+              <ol className="cloud-steps">
+                <li>
+                  <span className="step-title">API key</span>
+                  {row.key_available ? (
+                    <div className="step-row">
+                      <span className="field-note">
+                        {row.key_source === "stored"
+                          ? "Saved on this device (encrypted to your Windows account)."
+                          : row.key_source === "env"
+                            ? "Provided by the environment."
+                            : "Set for this session only. It clears when the backend restarts."}
+                      </span>
+                      <button
+                        className="quiet small"
+                        onClick={() => void clearKey(row.model_id)}
+                        disabled={isBusy}
+                      >
+                        Remove key
+                      </button>
+                    </div>
+                  ) : (
+                    <form
+                      className="step-row"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void saveKey(row.model_id);
+                      }}
+                    >
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        aria-label={`API key for ${row.display_name}`}
+                        placeholder="Paste API key"
+                        value={drafts[row.model_id] ?? ""}
+                        onChange={(event) =>
+                          setDrafts((previous) => ({
+                            ...previous,
+                            [row.model_id]: event.target.value,
+                          }))
+                        }
+                        disabled={isBusy}
+                      />
+                      <button
+                        type="submit"
+                        className="primary small"
+                        disabled={
+                          isBusy || !(drafts[row.model_id] ?? "").trim()
+                        }
+                      >
+                        Save key
+                      </button>
+                      {summary.remember_supported && (
+                        <label className="inline-check">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(remember[row.model_id])}
+                            onChange={(event) =>
+                              setRemember((previous) => ({
+                                ...previous,
+                                [row.model_id]: event.target.checked,
+                              }))
+                            }
+                          />
+                          Remember on this device
+                        </label>
+                      )}
+                    </form>
+                  )}
+                </li>
+                <li>
+                  <span className="step-title">Model</span>
+                  {!row.key_available ? (
+                    <span className="field-note">Add a key first.</span>
+                  ) : listed?.models.length ? (
+                    <select
+                      aria-label={`Model for ${row.display_name}`}
+                      value={row.runtime_model ?? ""}
+                      onChange={(event) =>
+                        void chooseModel(row.model_id, event.target.value)
+                      }
+                      disabled={isBusy}
+                    >
+                      <option value="" disabled>
+                        Choose a model…
+                      </option>
+                      {listed.models.map((name) => (
+                        <option key={name} value={name}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : listed ? (
+                    <span className="field-note">
+                      No models listed for this key.{" "}
+                      <button
+                        className="quiet small"
+                        onClick={() => void loadModels(row.model_id)}
+                      >
+                        Retry
+                      </button>
+                    </span>
+                  ) : (
+                    <span className="field-note">Loading models…</span>
+                  )}
+                </li>
+                <li>
+                  <span className="step-title">Check</span>
+                  <div className="step-row">
+                    <button
+                      className="quiet small"
+                      onClick={() => void test(row.model_id)}
+                      disabled={isBusy || !row.key_available}
+                    >
+                      {isBusy ? "Checking…" : "Test connection"}
+                    </button>
+                    {result && (
+                      <span
+                        className={result.ok ? "test-ok" : "test-bad"}
+                        role="status"
+                      >
+                        {result.ok
+                          ? `✓ Connected — ${result.models_available} models available`
+                          : (problems[result.problem ?? ""] ??
+                            "Not working yet.")}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              </ol>
+              <button
+                className="link-button remove-provider"
+                onClick={() => void removeDestination(row.model_id)}
+                disabled={isBusy}
+              >
+                Remove provider
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <details className="add-provider">
+        <summary>Add a provider</summary>
+        <label htmlFor="cloud-preset">Provider</label>
+        <select
+          id="cloud-preset"
+          value={chosen}
+          onChange={(event) => setChosen(event.target.value)}
+        >
+          <option value="">Custom OpenAI-compatible endpoint…</option>
+          {presets.map((preset) => (
+            <option key={preset.model_id} value={preset.model_id}>
+              {preset.display_name}
+            </option>
+          ))}
+        </select>
+        {chosen === "" && (
+          <>
+            <label htmlFor="cloud-name">Name</label>
             <input
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="Paste API key"
-              value={draft}
-              onChange={(event) => onDraft(event.target.value)}
-              disabled={busy}
+              id="cloud-name"
+              value={form.display_name}
+              onChange={(event) =>
+                setForm({ ...form, display_name: event.target.value })
+              }
+              maxLength={64}
             />
-          </label>
-          <button
-            className="quiet small"
-            onClick={onSave}
-            disabled={busy || !draft}
-          >
-            {busy ? "Saving…" : "Save key"}
-          </button>
-          <button className="quiet small danger" onClick={onRemove}>
-            Remove
-          </button>
-        </div>
-      ) : (
-        <div className="cloud-key-controls">
-          <label className="cloud-input">
-            <span className="sr-only">Model for {row.display_name}</span>
-            <select
-              value={row.runtime_model ?? ""}
-              onChange={(event) => onChoose(event.target.value)}
-              disabled={busy || !options?.models.length}
-            >
-              <option value="" disabled>
-                {busy
-                  ? "Loading models…"
-                  : options?.models.length
-                    ? "Choose a model"
-                    : "No models listed"}
-              </option>
-              {options?.models.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="quiet small" onClick={onReload} disabled={busy}>
-            Refresh
-          </button>
-          <button className="quiet small danger" onClick={onClear}>
-            Clear key
-          </button>
-        </div>
-      )}
-    </div>
+            <label htmlFor="cloud-endpoint">Chat completions endpoint</label>
+            <input
+              id="cloud-endpoint"
+              value={form.endpoint}
+              onChange={(event) =>
+                setForm({ ...form, endpoint: event.target.value })
+              }
+              placeholder="https://api.example.com/v1/chat/completions"
+            />
+          </>
+        )}
+        <button
+          className="primary small"
+          onClick={() => void addDestination()}
+          disabled={adding}
+        >
+          {adding ? "Adding…" : "Add provider"}
+        </button>
+      </details>
+    </section>
   );
 }

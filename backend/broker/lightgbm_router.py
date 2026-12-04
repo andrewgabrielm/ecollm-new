@@ -99,7 +99,9 @@ class LightGBMRouter:
 
     @property
     def router_type(self) -> Literal["rules", "lightgbm"]:
-        return "lightgbm"
+        # Report what actually ranks: without a promoted artifact every call
+        # falls back to rules, and saying "lightgbm" there was misleading.
+        return "lightgbm" if self._artifact is not None else "rules"
 
     @property
     def router_version(self) -> str:

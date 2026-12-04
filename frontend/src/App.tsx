@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   createClient,
+  type AuthUser,
   type ChatApi,
   type ChatRequest,
   type ChatResponse,
@@ -9,12 +10,21 @@ import {
   type Health,
   type Outcome,
   type Proposal,
+  type LocalModel,
+  type WorkspaceState,
+  setUnauthenticatedHandler,
 } from "./api/client";
 import { ApprovalDialog } from "./components/ApprovalDialog";
 import { Answer } from "./components/Answer";
+import { AuthBar, AuthGate } from "./components/AuthBar";
 import { Markdown } from "./components/Markdown";
 import { CloudSettings } from "./components/CloudSettings";
 import { Dashboard } from "./components/Dashboard";
+import { AccountPanel } from "./components/AccountPanel";
+import { MaskTermsPanel } from "./components/MaskTermsPanel";
+import { ModelsPanel } from "./components/ModelsPanel";
+import { RoutingPanel } from "./components/RoutingPanel";
+import { SettingsPage, type SettingsTab } from "./components/SettingsPage";
 import { Settings } from "./components/Settings";
 
 const defaultApi = createClient();
@@ -57,6 +67,12 @@ const modes: Record<Mode, string> = {
   auto_cloud: "Allow automatic cloud",
   cloud_only: "Cloud only",
 };
+const modeShort: Record<Mode, string> = {
+  local_only: "Local",
+  ask_before_cloud: "Ask first",
+  auto_cloud: "Auto cloud",
+  cloud_only: "Cloud",
+};
 const modeNotes: Record<Mode, string> = {
   local_only: "Generation stays with eligible models on this device.",
   ask_before_cloud:
@@ -86,6 +102,17 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
   const [connection, setConnection] = useState<
     "checking" | "ready" | "offline"
   >("checking");
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authNotice, setAuthNotice] = useState("");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
+  const [localModels, setLocalModels] = useState<LocalModel[]>([]);
+  const [modelChoice, setModelChoice] = useState("");
+  const [errorAction, setErrorAction] = useState<"cloud" | null>(null);
+  const lastRequest = useRef<ChatRequest | null>(null);
+  // Workspace choices are restored once per sign-in before being saved back,
+  // so the defaults never overwrite what the account had stored.
+  const stateLoaded = useRef(false);
   const [prompt, setPrompt] = useState("");
   const [mode, setMode] = useState<Mode>("local_only");
   const [scope, setScope] = useState<Scope>("unspecified");
@@ -96,7 +123,8 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
   const [phase, setPhase] = useState<"idle" | "sending" | "approving">("idle");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [configOpen, setConfigOpen] = useState(false);
+  const configOpen = settingsTab !== null;
+  const setConfigOpen = (open: boolean) => setSettingsTab(open ? "chat" : null);
   const [saved, setSaved] = useState<ConversationSummary[]>([]);
   const [savingEnabled, setSavingEnabled] = useState(false);
   const [conversationId, setConversationId] = useState<string>(() =>
@@ -166,8 +194,130 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
     }
   }, [api]);
   useEffect(() => {
-    if (connection === "ready") void refreshSaved();
-  }, [connection, refreshSaved, configOpen]);
+    if (connection === "ready") {
+      void api
+        .getAuthMe()
+        .then(setAuthUser)
+        .catch(() => setAuthUser(null))
+        .finally(() => setAuthChecked(true));
+    }
+  }, [api, connection]);
+
+  // A 401 anywhere (expired or revoked session) returns to the sign-in page.
+  useEffect(() => {
+    setUnauthenticatedHandler(() => {
+      if (!mounted.current) return;
+      setAuthNotice("Your session ended. Sign in to continue.");
+      setAuthUser(null);
+    });
+    return () => setUnauthenticatedHandler(undefined);
+  }, []);
+
+  const signedIn = Boolean(authUser?.authenticated);
+  const userId = authUser?.user_id ?? null;
+
+  // Signing out (or switching account) must not leave the previous person's
+  // conversation on screen.
+  useEffect(() => {
+    stateLoaded.current = false;
+    generation.current++;
+    pendingRef.current = null;
+    setPending(null);
+    setTurns([]);
+    setSaved([]);
+    setError("");
+    setNotice("");
+    setPhase("idle");
+    setConversationId(crypto.randomUUID());
+  }, [userId]);
+
+  useEffect(() => {
+    if (connection !== "ready" || !signedIn) return;
+    let cancelled = false;
+    void (async () => {
+      let state: WorkspaceState | null = null;
+      try {
+        state = await api.getWorkspaceState();
+      } catch {
+        /* Defaults (local only) are the safe fallback. */
+      }
+      if (cancelled) return;
+      if (state) {
+        setMode(state.mode);
+        setScope(state.sensitivity_scope);
+        setTask(state.task_hint ?? "");
+      }
+      stateLoaded.current = true;
+      const lastId = state?.last_conversation_id;
+      if (lastId) {
+        try {
+          const messages = await api.readConversation(lastId);
+          if (cancelled || !mounted.current || messages.length === 0) return;
+          setConversationId(lastId);
+          setTurns(
+            messages.map((item, index) => ({
+              key: `${lastId}-${index}`,
+              role: item.role,
+              text: item.content,
+            })),
+          );
+          setNotice("Restored your last conversation.");
+        } catch {
+          /* Saving may be off; starting fresh is fine. */
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, connection, signedIn, userId]);
+
+  const refreshModels = useCallback(async () => {
+    try {
+      const overview = await api.listModels();
+      if (mounted.current)
+        setLocalModels(
+          overview.models.filter((item) => item.status === "active"),
+        );
+    } catch {
+      /* The override menu is optional; routing still works without it. */
+    }
+  }, [api]);
+  useEffect(() => {
+    if (connection === "ready" && signedIn) void refreshModels();
+  }, [connection, signedIn, refreshModels, settingsTab]);
+
+  // Persist workspace choices (never message text) for the next sign-in.
+  useEffect(() => {
+    if (!signedIn || !stateLoaded.current) return;
+    const timer = setTimeout(() => {
+      void api
+        .saveWorkspaceState({
+          mode,
+          sensitivity_scope: scope,
+          task_hint: task || null,
+          last_conversation_id:
+            savingEnabled && turns.length > 0 ? conversationId : null,
+        })
+        .catch(() => undefined);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [
+    api,
+    signedIn,
+    mode,
+    scope,
+    task,
+    conversationId,
+    savingEnabled,
+    turns.length,
+  ]);
+
+  useEffect(() => {
+    if (connection === "ready" && authUser?.authenticated) {
+      void refreshSaved();
+    }
+  }, [connection, authUser?.authenticated, refreshSaved, configOpen]);
   useEffect(() => {
     mounted.current = true;
     void reconnect();
@@ -268,12 +418,26 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
     }
   }
 
+  function fail(failure: unknown) {
+    const problem =
+      failure instanceof ApiError ? failure : new ApiError("network");
+    setError(problem.message);
+    setErrorAction(
+      mode !== "local_only" &&
+        ["unavailable", "policy_blocked"].includes(problem.code)
+        ? "cloud"
+        : null,
+    );
+    setNotice("");
+  }
+
   async function send() {
     const message = prompt.trim();
     if (!message || message.length > 8000 || locked) return;
     const current = ++generation.current;
     const history = historyFrom(turnsRef.current);
     setError("");
+    setErrorAction(null);
     setNotice("");
     setTurns((previous) => [
       ...previous,
@@ -297,24 +461,24 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
           new Set(requiredFields).size !== requiredFields.length)
       )
         throw new ApiError("invalid_request");
-      const outcome = await api.chat(
-        {
-          prompt: message,
-          mode,
-          sensitivity_scope: scope,
-          ...(history.length ? { history } : {}),
-          ...(task ? { task_hint: task } : {}),
-          ...(task === "format" && requiredFields.length
-            ? {
-                constraints: {
-                  response_format: "json",
-                  required_fields: requiredFields,
-                },
-              }
-            : {}),
-        },
-        controller.signal,
-      );
+      const body: ChatRequest = {
+        prompt: message,
+        mode,
+        sensitivity_scope: scope,
+        ...(history.length ? { history } : {}),
+        ...(task ? { task_hint: task } : {}),
+        ...(modelChoice ? { preferred_model_id: modelChoice } : {}),
+        ...(task === "format" && requiredFields.length
+          ? {
+              constraints: {
+                response_format: "json",
+                required_fields: requiredFields,
+              },
+            }
+          : {}),
+      };
+      lastRequest.current = body;
+      const outcome = await api.chat(body, controller.signal);
       if (!mounted.current || generation.current !== current) {
         if (outcome.status === "approval_required")
           await cancelProposal(outcome);
@@ -322,14 +486,7 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
       }
       receive(outcome);
     } catch (failure) {
-      if (mounted.current && generation.current === current) {
-        setError(
-          failure instanceof ApiError
-            ? failure.message
-            : new ApiError("network").message,
-        );
-        setNotice("");
-      }
+      if (mounted.current && generation.current === current) fail(failure);
     } finally {
       controllers.current.delete(controller);
       if (mounted.current && generation.current === current) setPhase("idle");
@@ -353,17 +510,27 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
             }
           : {}),
       });
-      if (mounted.current && generation.current === current) receive(outcome);
+      if (!mounted.current || generation.current !== current) return;
+      const original = lastRequest.current;
+      if (
+        decision === "decline" &&
+        outcome.status === "cancelled" &&
+        proposal.reason === "cloud_preferred" &&
+        original
+      ) {
+        // You preferred cloud for this kind of task but declined this one:
+        // answer it with the local models instead of dropping it.
+        updatePending(null);
+        setNotice("Answering locally instead…");
+        receive(await api.chat({ ...original, mode: "local_only" }));
+        return;
+      }
+      receive(outcome);
     } catch (failure) {
       if (mounted.current && generation.current === current) {
         updatePending(null);
         void cancelProposal(proposal);
-        setError(
-          failure instanceof ApiError
-            ? failure.message
-            : new ApiError("network").message,
-        );
-        setNotice("");
+        fail(failure);
       }
     } finally {
       if (mounted.current && generation.current === current) {
@@ -397,6 +564,30 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
     input.current?.focus();
   }
 
+  if (connection === "ready" && !authChecked) {
+    return (
+      <div className="auth-page">
+        <div className="loading">
+          <span className="spinner" aria-hidden="true" />
+          <p>Checking your session…</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (connection === "ready" && !signedIn) {
+    return (
+      <AuthGate
+        api={api}
+        notice={authNotice}
+        onAuthenticated={(user) => {
+          setAuthNotice("");
+          setAuthUser(user);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="workspace">
       <aside className="sidebar" aria-label="Workspace information">
@@ -405,9 +596,20 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
           ecolm<span>LOCAL WORKSPACE</span>
         </a>
         <div className="workspace-label">WORKSPACE</div>
-        <div className="nav-current">
-          <span aria-hidden="true">◯</span> Local chat
-        </div>
+        <button
+          className="nav-current nav-button"
+          onClick={clear}
+          disabled={phase === "approving"}
+        >
+          <span aria-hidden="true">＋</span> New conversation
+        </button>
+        <button
+          className="nav-button"
+          onClick={() => setSettingsTab("models")}
+          aria-haspopup="dialog"
+        >
+          <span aria-hidden="true">▤</span> Models
+        </button>
         {savingEnabled && (
           <nav className="saved-list" aria-label="Saved conversations">
             <div className="workspace-label">SAVED</div>
@@ -450,15 +652,22 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
           </div>
           <strong>On your terms.</strong>
           <p>
-            Privacy choices for every request. Your chat stays in this session.
+            {savingEnabled
+              ? "Conversations are saved to this device under your account."
+              : "Saving is off: chats live only in this tab. Turn on saving in Settings to keep them across sign-ins."}
           </p>
-          <span className="sidebar-tag">Single-user workspace</span>
+          <span className="sidebar-tag">
+            {authUser?.username
+              ? `Signed in as ${authUser.username}`
+              : "Local workspace"}
+          </span>
         </div>
       </aside>
       <main>
         <header className="topbar">
           <div>
-            <span className="subtle">Workspace /</span> Local chat
+            <span className="subtle">Workspace /</span>{" "}
+            {turns.length > 0 ? "Conversation" : "New conversation"}
           </div>
           <div className="topbar-actions">
             <div className="connection">
@@ -475,6 +684,11 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
                 <button onClick={() => void reconnect()}>Reconnect</button>
               )}
             </div>
+            <AuthBar
+              connection={connection}
+              user={authUser}
+              onOpenAccount={() => setSettingsTab("account")}
+            />
             <button
               className="quiet"
               onClick={() => setConfigOpen(true)}
@@ -534,7 +748,7 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
                 </div>
               ) : (
                 <ol className="transcript">
-                  {turns.map((turn) =>
+                  {turns.map((turn, index) =>
                     turn.role === "user" ? (
                       <li key={turn.key} className="turn turn-user">
                         <span className="turn-role">You</span>
@@ -546,7 +760,16 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
                           {turn.response?.mock ? "Mock model" : "Assistant"}
                         </span>
                         {turn.response ? (
-                          <Answer result={turn.response} />
+                          <Answer
+                            result={turn.response}
+                            previousModel={
+                              turns
+                                .slice(0, index)
+                                .reverse()
+                                .find((item) => item.response)?.response
+                                ?.model_id
+                            }
+                          />
                         ) : (
                           <article className="answer">
                             <Markdown text={turn.text} />
@@ -573,6 +796,15 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
               {error && (
                 <div className="error" role="alert">
                   {error}
+                  {errorAction === "cloud" && (
+                    <button
+                      type="button"
+                      className="quiet small"
+                      onClick={() => setSettingsTab("cloud")}
+                    >
+                      Open cloud settings
+                    </button>
+                  )}
                 </div>
               )}
               <div ref={bottom} />
@@ -584,6 +816,59 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
                 void send();
               }}
             >
+              <div
+                className="mode-switch"
+                role="radiogroup"
+                aria-label="Where this message may be answered"
+              >
+                {(Object.keys(modes) as Mode[]).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    role="radio"
+                    aria-checked={mode === value}
+                    className={
+                      mode === value ? "mode-chip active" : "mode-chip"
+                    }
+                    onClick={() => setMode(value)}
+                    disabled={locked}
+                    title={modeNotes[value]}
+                  >
+                    {modeShort[value]}
+                  </button>
+                ))}
+                <select
+                  aria-label="Task"
+                  className="task-select"
+                  value={task}
+                  onChange={(event) => setTask(event.target.value as Task | "")}
+                  disabled={locked}
+                >
+                  <option value="">Auto-detect task</option>
+                  {(Object.keys(taskNames) as Task[]).map((value) => (
+                    <option key={value} value={value}>
+                      {taskNames[value]}
+                    </option>
+                  ))}
+                </select>
+                {localModels.length > 1 && (
+                  <select
+                    aria-label="Model"
+                    className="task-select model-select"
+                    value={modelChoice}
+                    onChange={(event) => setModelChoice(event.target.value)}
+                    disabled={locked || mode === "cloud_only"}
+                  >
+                    <option value="">Auto model</option>
+                    {localModels.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.runtime_tag}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+              <p className="field-note mode-note">{modeNotes[mode]}</p>
               <label htmlFor="prompt">Your message</label>
               <textarea
                 ref={input}
@@ -604,21 +889,24 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
               />
               <div className="composer-footer">
                 <span id="prompt-help">
-                  {prompt.length.toLocaleString()} / 8,000 characters · Session
-                  memory only
+                  {prompt.length.toLocaleString()} / 8,000 characters ·{" "}
+                  {savingEnabled ? "Saved to your account" : "Not saved"}
                 </span>
                 {phase === "sending" ? (
                   <button
                     type="button"
                     onClick={() => {
                       generation.current++;
+                      for (const controller of controllers.current)
+                        controller.abort();
                       setPhase("idle");
+                      void api.cancelChat().catch(() => undefined);
                       setNotice(
-                        "Stopped waiting. Running work remains deadline-limited.",
+                        "Stopped. The model was told to stop generating.",
                       );
                     }}
                   >
-                    Stop waiting
+                    Stop
                   </button>
                 ) : (
                   <button
@@ -642,35 +930,18 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
         <footer className="page-footer">
           <span>ecolm · Local-first LLM broker</span>
           <span>
-            {health?.mode === "real" ? "Local workspace" : "Mock workspace"} ·
-            Session only
+            {health?.mode === "real" ? "Local workspace" : "Mock workspace"} ·{" "}
+            {savingEnabled ? "Chats saved to your account" : "Chats not saved"}
           </span>
         </footer>
       </main>
-      {configOpen && (
-        <div
-          className="modal-backdrop"
-          onClick={() => setConfigOpen(false)}
-          role="presentation"
-        >
-          <div
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="config-title"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <header className="modal-header">
-              <h2 id="config-title">Settings</h2>
-              <button
-                className="quiet"
-                onClick={() => setConfigOpen(false)}
-                aria-label="Close settings"
-              >
-                Close
-              </button>
-            </header>
-            <div className="modal-body">
+      {settingsTab && (
+        <SettingsPage
+          tab={settingsTab}
+          onTab={setSettingsTab}
+          onClose={() => setSettingsTab(null)}
+          panels={{
+            chat: (
               <section className="config-group">
                 <span className="eyebrow">For each request</span>
                 <label htmlFor="mode">Privacy mode</label>
@@ -736,24 +1007,37 @@ export function App({ api = defaultApi }: { api?: ChatApi }) {
                   </>
                 )}
               </section>
-              <Settings api={api} connection={connection} />
-              <CloudSettings api={api} connection={connection} />
-              <Dashboard api={api} connection={connection} />
-              <div className="session-note">
-                <strong>Just this session</strong>
-                <p>
-                  Conversation lives in this browser tab only. No chat history
-                  is written to disk or browser storage.
-                </p>
-                <span>
-                  {health
-                    ? `${health.eligible_local_models} eligible local models`
-                    : "Model status unavailable"}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
+            ),
+            routing: (
+              <RoutingPanel
+                api={api}
+                connection={connection}
+                onChanged={() => void refreshModels()}
+              />
+            ),
+            cloud: <CloudSettings api={api} connection={connection} />,
+            models: <ModelsPanel api={api} connection={connection} />,
+            privacy: (
+              <>
+                <h3>Privacy &amp; storage</h3>
+                <Settings api={api} connection={connection} />
+                <MaskTermsPanel api={api} connection={connection} />
+              </>
+            ),
+            analytics: <Dashboard api={api} connection={connection} />,
+            account: authUser?.authenticated ? (
+              <AccountPanel
+                api={api}
+                user={authUser}
+                onSignedOut={(user) => {
+                  setSettingsTab(null);
+                  setAuthUser(user);
+                }}
+                onClaimed={() => void refreshSaved()}
+              />
+            ) : null,
+          }}
+        />
       )}
       {pending && (
         <ApprovalDialog

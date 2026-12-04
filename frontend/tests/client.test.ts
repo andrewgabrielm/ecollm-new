@@ -32,7 +32,7 @@ describe("typed local client", () => {
       ).chat({ prompt: "Synthetic fixture" }),
     ).rejects.toHaveProperty("code", "invalid_response");
   });
-  it("sends a single same-origin request with no credentials or retries", async () => {
+  it("sends a single same-origin request (session cookie only) with no retries", async () => {
     const fetcher = transport(answer);
     expect(
       await createClient(fetcher).chat({ prompt: "Synthetic fixture" }),
@@ -42,7 +42,7 @@ describe("typed local client", () => {
       "/api/chat",
       expect.objectContaining({
         method: "POST",
-        credentials: "omit",
+        credentials: "same-origin",
         redirect: "error",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },

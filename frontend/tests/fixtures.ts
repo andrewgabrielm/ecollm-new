@@ -1,5 +1,8 @@
 import { vi } from "vitest";
 import type {
+  AuthUser,
+  ModelsOverview,
+  WorkspaceState,
   CatalogSummary,
   ChatApi,
   ChatResponse,
@@ -53,6 +56,9 @@ const defaultPreferences = {
   local_learning_enabled: false,
   workload_persistence_enabled: false,
   mode: "local_only",
+  cloud_preferred_tasks: [] as string[],
+  task_models: [] as { task: string; model_id: string }[],
+  learned_router_available: false,
 };
 export const noConversations = { enabled: false, conversations: [] };
 export const defaultCatalog: CatalogSummary = {
@@ -115,7 +121,69 @@ export function fakeApi(): ChatApi {
     readConversation: vi.fn().mockResolvedValue([]),
     deleteConversation: vi.fn().mockResolvedValue(1),
     deleteAllConversations: vi.fn().mockResolvedValue(0),
+    getAuthMe: vi.fn().mockResolvedValue(signedInUser),
+    login: vi.fn().mockResolvedValue(signedInUser),
+    register: vi
+      .fn()
+      .mockResolvedValue({ ...signedInUser, authenticated: false }),
+    logout: vi.fn().mockResolvedValue({ authenticated: false }),
+    changePassword: vi.fn().mockResolvedValue(signedInUser),
+    getWorkspaceState: vi.fn().mockResolvedValue(defaultWorkspaceState),
+    saveWorkspaceState: vi
+      .fn()
+      .mockImplementation(async (state: WorkspaceState) => state),
+    listModels: vi.fn().mockResolvedValue(defaultModels),
+    planModelInstall: vi.fn().mockRejectedValue(new Error("not in mock")),
+    installModel: vi.fn().mockRejectedValue(new Error("not in mock")),
+    testCloud: vi.fn().mockResolvedValue({
+      model_id: "groq",
+      ok: false,
+      problem: "no_key",
+      models_available: 0,
+    }),
+    cancelChat: vi.fn().mockResolvedValue(0),
+    getAuthStatus: vi
+      .fn()
+      .mockResolvedValue({ registration_open: false, has_users: true }),
+    unclaimedConversations: vi.fn().mockResolvedValue(0),
+    claimConversations: vi.fn().mockResolvedValue(0),
+    approveLicense: vi.fn().mockResolvedValue(defaultModels),
+    getMaskTerms: vi.fn().mockResolvedValue({ terms: [], persisted: true }),
+    saveMaskTerms: vi.fn().mockImplementation(async (terms: string[]) => ({
+      terms,
+      persisted: true,
+    })),
+    runBenchmark: vi
+      .fn()
+      .mockResolvedValue({ results: [], overview: defaultModels }),
   };
 }
 
-export const defaultCloudDestinations: CloudDestinations = { destinations: [] };
+export const signedInUser: AuthUser = {
+  authenticated: true,
+  user_id: "00000000-0000-4000-8000-0000000000b2",
+  username: "synthetic-user",
+  created_at: 1_700_000_000,
+  last_login_at: 1_700_000_100,
+  is_owner: true,
+};
+export const defaultWorkspaceState: WorkspaceState = {
+  mode: "local_only",
+  sensitivity_scope: "unspecified",
+  task_hint: null,
+  last_conversation_id: null,
+};
+export const defaultModels: ModelsOverview = {
+  mode: "mock",
+  runtime_available: false,
+  hardware: {},
+  models: [],
+  uncovered_tasks: [],
+  managed_limit: 3,
+  is_owner: true,
+};
+
+export const defaultCloudDestinations: CloudDestinations = {
+  destinations: [],
+  remember_supported: true,
+};
